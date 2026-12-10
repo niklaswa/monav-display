@@ -160,6 +160,7 @@ struct Message {
 
   // cfg
   int bright = -1;  // -1 = not in the message
+  int autoBright = -1;  // cfg (0.2.14): percent of the brightness, 5..100; -1 = not in the message
   bool hasTilt = false;
   bool tilt = true;
   int rot = -1;  // degrees clockwise, 0..359; -1 = not in the message

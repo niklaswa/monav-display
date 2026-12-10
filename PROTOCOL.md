@@ -167,6 +167,12 @@ From 0.2.7, the look (all optional, kept on the display):
   turns amber up to 5 km/h beyond and red after that; the camera pulse and the average speed check
   use the same margin. Older firmware ignores it.
 
+- `auto` (0.2.14): automatic brightness, 5–100: percent of the display's own brightness (`bright`,
+  the swipe), 100 for none. Monav follows the car's display with it (dimmer at night) and sends it
+  whenever that changes. The display fades to it, does not store it and does not report it in
+  `status`; it is back at 100 when the phone disconnects. `bright` and the swipe stay the user's own
+  setting on top. Older firmware ignores it.
+
 From 0.2.11, the iPhone's notifications (see "The iPhone's notifications" below):
 
 ```json

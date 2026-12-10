@@ -91,7 +91,7 @@ class Platform {
 class App {
  public:
   /** The firmware version: the one place it is written (the app's bundling script reads it here). */
-  static constexpr const char* kFirmware = "0.2.13";
+  static constexpr const char* kFirmware = "0.2.14";
 
   static constexpr uint32_t kBootMs = 1800;
   static constexpr uint32_t kPairedMs = 2600;
@@ -298,6 +298,7 @@ class App {
   int appliedBright_ = -1;
   float appliedDim_ = -1;
   float dim_ = 1;
+  int auto_ = 100;  // `cfg.auto`: percent of bright_ (the car's own display dimming); not stored
 };
 
 }  // namespace monav

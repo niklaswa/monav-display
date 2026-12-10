@@ -281,6 +281,7 @@ bool parse(const char* json, size_t len, Message& out) {
   } else if (eq(t, "cfg")) {
     out.type = MsgType::Config;
     out.bright = asInt(obj["bright"], -1);
+    if (obj["auto"].is<int>()) out.autoBright = std::max(5, std::min(100, obj["auto"].as<int>()));
     if (obj["tilt"].is<bool>()) {
       out.hasTilt = true;
       out.tilt = obj["tilt"].as<bool>();

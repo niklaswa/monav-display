@@ -93,6 +93,7 @@ void App::disconnected(uint64_t now) {
   denied_ = false;
   devSession_ = false;
   disconnectedAt_ = now;
+  auto_ = 100;  // the phone dimmed with the car; without it the display's own brightness counts
   // The notifications came over this connection: a ringing call cannot be answered any more.
   noticeQueued_ = 0;
   if (noticeOn_ && noticeUntil_ != 0) hideNotice(now);
@@ -261,6 +262,10 @@ void App::message(const Message& m, uint64_t now) {
           bright_ = b;
           p_.saveBrightness(bright_);
         }
+      }
+      if (m.autoBright >= 0 && m.autoBright != auto_) {
+        auto_ = m.autoBright;
+        logf("app: automatic brightness %d %%", auto_);
       }
       if (m.hasTz) {
         hasTz_ = true;
@@ -669,7 +674,8 @@ Screen App::resolveScreen(uint64_t now) const {
 void App::applyBrightness(uint64_t now) {
   float dim = 1.0f;
   if (standby_ && now - standbyAt_ > kStandbyDimMs && !noticeOn_) dim = 0.25f;
-  // Ease the dim factor so standby fades rather than steps.
+  dim *= static_cast<float>(auto_) / 100.0f;
+  // Ease the dim factor so standby and the car's dimming fade rather than step.
   const float dt = 1.0f / 30.0f;
   dim_ = std::fabs(dim - dim_) < 0.01f ? dim : approach(dim_, dim, dt, 0.6f);
   if (bright_ != appliedBright_ || std::fabs(dim_ - appliedDim_) > 0.004f) {

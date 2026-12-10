@@ -190,7 +190,12 @@ class TestPlatform : public Platform {
   bool authorized = false;
   void send(const char* json, size_t len) override { sent.emplace_back(json, len); }
   void disconnect() override { disconnects++; }
-  void setBrightness(int, float) override {}
+  int panelBright = -1;
+  float panelDim = -1;
+  void setBrightness(int percent, float dim) override {
+    panelBright = percent;
+    panelDim = dim;
+  }
   bool loadToken(char* out, size_t cap) override {
     snprintf(out, cap, "%s", token.c_str());
     return !token.empty();
@@ -995,6 +1000,36 @@ void tolerance() {
   CHECK(allowedKmh(0, 10) == 0);
 }
 
+void autoBrightness() {
+  // cfg.auto (0.2.14): the car's dimming as a factor on the user's own brightness.
+  Message m;
+  const char* c = "{\"t\":\"cfg\",\"auto\":40}";
+  CHECK(proto::parse(c, strlen(c), m) && m.type == MsgType::Config && m.autoBright == 40 && m.bright == -1);
+  const char* low = "{\"t\":\"cfg\",\"auto\":0}";
+  CHECK(proto::parse(low, strlen(low), m) && m.autoBright == 5);
+  const char* none = "{\"t\":\"cfg\",\"bright\":60}";
+  CHECK(proto::parse(none, strlen(none), m) && m.autoBright == -1 && m.bright == 60);
+
+  TestPlatform p;
+  p.token = "T1";
+  p.bright = 80;
+  App a(p, "4F2A");
+  uint64_t now = 1000;
+  a.begin(now);
+  a.connected(now);
+  a.message(parsed("{\"t\":\"hello\",\"proto\":1,\"token\":\"T1\",\"now\":5}"), now);
+  a.tick(now += 33);
+  CHECK(p.panelBright == 80 && std::fabs(p.panelDim - 1.0f) < 0.01f);
+  a.message(parsed(c), now);
+  for (int i = 0; i < 200; i++) a.tick(now += 33);
+  // Faded to 40 % of the user's brightness, which itself is untouched and not stored again.
+  CHECK(p.panelBright == 80 && std::fabs(p.panelDim - 0.4f) < 0.01f);
+  CHECK(a.brightness() == 80 && p.bright == 80);
+  a.disconnected(now);
+  for (int i = 0; i < 200; i++) a.tick(now += 33);
+  CHECK(std::fabs(p.panelDim - 1.0f) < 0.01f);
+}
+
 int runChecks() {
   framing();
   parsing();
@@ -1008,6 +1043,7 @@ int runChecks() {
   launch();
   notices();
   tolerance();
+  autoBrightness();
   printf("Checks: %d passed, %d failed\n", g_passed, g_failed);
   return g_failed;
 }
