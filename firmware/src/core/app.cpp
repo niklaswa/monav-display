@@ -18,8 +18,14 @@ float approach(float value, float target, float dt, float tau) {
 
 int clampBright(int b) { return b < 5 ? 5 : b > 100 ? 100 : b; }
 
-/** Ring scale for a limit: the limit sits at the top of the 270° ring. */
-float scaleFor(int lim) { return lim > 0 ? 2.0f * static_cast<float>(lim) : 160.0f; }
+/**
+ * Ring scale for a limit: the limit sits at the top of the 270° ring. Without any limit the
+ * advisory 130 does (0–260); with none known 0–160.
+ */
+float scaleFor(int lim) {
+  if (lim == kNoLimit) return 260.0f;
+  return lim > 0 ? 2.0f * static_cast<float>(lim) : 160.0f;
+}
 
 }  // namespace
 

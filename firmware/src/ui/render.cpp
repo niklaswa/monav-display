@@ -88,6 +88,8 @@ constexpr uint32_t red = rgb(0xFF, 0x45, 0x3A);
 constexpr uint32_t amber = rgb(0xFF, 0xD6, 0x0A);
 constexpr uint32_t blue = rgb(0x0A, 0x84, 0xFF);
 constexpr uint32_t signRed = rgb(0xE2, 0x1F, 0x26);
+constexpr uint32_t signGrey = rgb(0x8C, 0x8C, 0x8C);  // Zeichen 282's rim
+constexpr uint32_t signBars = rgb(0x40, 0x40, 0x40);  // and its bars
 }  // namespace col
 
 // Pixel size of each font (scripts/build_fonts.py); Inter's cap height is 0.727 em.
@@ -214,6 +216,30 @@ void limitSign(Ctx& x, float cx, float cy, float r, int value) {
     }
   }
   text(x, font, buf, cx + 0.5f, cy + capHeight(font) / 2, col::black);
+}
+
+/**
+ * Zeichen 282 (end of all restrictions) for a road without a limit: white disc, grey rim, five thin
+ * diagonal bars — the same geometry as the app's SpeedLimitSign.
+ */
+void noLimitSign(Ctx& x, float cx, float cy, float r) {
+  gfx::fillCircle(x.s, cx, cy, r, col::white);
+  gfx::strokeCircle(x.s, cx, cy, r * 0.96f, r * 0.08f, col::signGrey);
+  const float w = r * 1.24f, x0 = cx - w / 2, y0 = cy - w / 2;
+  for (int i = 0; i < 5; ++i) {
+    const float o = (i - 2) * w * 0.12f;
+    gfx::line(x.s, x0 + w * 0.12f + o, y0 + w * 0.88f + o, x0 + w * 0.88f + o, y0 + w * 0.12f + o,
+              std::max(1.5f, r * 0.07f), col::signBars);
+  }
+}
+
+/** The sign for `limit`: Zeichen 274 with the number, or 282 without any limit. */
+void roadSign(Ctx& x, float cx, float cy, float r, int limit) {
+  if (limit == kNoLimit) {
+    noLimitSign(x, cx, cy, r);
+  } else {
+    limitSign(x, cx, cy, r, limit);
+  }
 }
 
 /** Green up to the limit (and the tolerance over it), amber up to 5 km/h beyond, red after that. */
@@ -626,10 +652,10 @@ void mapSpeed(Ctx& x, const Frame& f, const char* num, uint32_t numColor) {
   constexpr float base = 116.0f, signR = 31.0f, gap = 14.0f;
   const int w = width(x, Font::SpeedMd, num);
   float numCx = kC;
-  if (f.limit > 0) {
+  if (f.limit != 0) {
     const float group = 2 * signR + gap + w;
     const float x0 = kC - group / 2;
-    limitSign(x, x0 + signR, base - capHeight(Font::SpeedMd) / 2, signR, f.limit);
+    roadSign(x, x0 + signR, base - capHeight(Font::SpeedMd) / 2, signR, f.limit);
     numCx = x0 + 2 * signR + gap + w / 2.0f;
   }
   text(x, Font::SpeedMd, num, numCx, base, numColor);
@@ -753,12 +779,12 @@ void driveScreen(Ctx& x) {
     speedRing(x, f);
 
     if (f.focus) {
-      if (f.limit > 0) limitSign(x, kC, 96, 56, f.limit);
-      const float base = f.limit > 0 ? 322.0f : 300.0f;
+      if (f.limit != 0) roadSign(x, kC, 96, 56, f.limit);
+      const float base = f.limit != 0 ? 322.0f : 300.0f;
       text(x, Font::SpeedXL, num, kC, base, numColor);
       text(x, Font::Body, tr(f.lang, Str::Kmh), kC, base + 42, col::text2);
     } else {
-      if (f.limit > 0) limitSign(x, kC, 82, 44, f.limit);
+      if (f.limit != 0) roadSign(x, kC, 82, 44, f.limit);
       const float base = 256.0f;
       // Centred under the sign; three digits push the group left just enough to keep "km/h" off the ring.
       const int w = width(x, Font::Speed, num);
@@ -1330,8 +1356,8 @@ void chronoDrive(Ctx& x) {
   gfx::strokeCircle(x.s, kC, chrono::kTopY, chrono::kTopR, 2, chrono::bezel);
   gfx::fillCircle(x.s, kC, chrono::kLowY, chrono::kLowR - 1, chrono::dial);
   gfx::strokeCircle(x.s, kC, chrono::kLowY, chrono::kLowR, 2, chrono::bezel);
-  if (f.limit > 0) {
-    limitSign(x, kC, chrono::kTopY, chrono::kTopR - 6, f.limit);
+  if (f.limit != 0) {
+    roadSign(x, kC, chrono::kTopY, chrono::kTopR - 6, f.limit);
   } else {
     text(x, Font::NumSm, "–", kC, chrono::kTopY + capHeight(Font::NumSm) / 2, chrono::track);
   }
@@ -1428,7 +1454,7 @@ void stopwatchDrive(Ctx& x) {
   }
   stopwatchDial(x, 1.0f);
   stopwatchHands(x, 1.0f);
-  if (f.limit > 0) limitSign(x, kC, 172, 32, f.limit);
+  if (f.limit != 0) roadSign(x, kC, 172, 32, f.limit);
   char num[8];
   snprintf(num, sizeof(num), "%ld", std::lround(f.speed < 0 ? 0 : f.speed));
   const uint32_t status = speedStatus(f.speed, f.limit, f.tolerance);

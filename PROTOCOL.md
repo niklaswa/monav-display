@@ -78,7 +78,10 @@ German time (CET/CEST). `cfg` may carry it too when it changes.
 ```
 
 `kmh` is the speed (from the car when the phone has it, otherwise GPS). `lim` is the speed limit in
-km/h, left out when none is known.
+km/h, left out when none is known. `-1` means a road without any limit (an unrestricted Autobahn):
+from 0.2.14 the display shows Zeichen 282 there and scales the ring 0–260; older firmware treats it
+as no limit known. Any other negative value or one above 300 means the same as `-1` (apps before
+0.2.14 sent 9223372036854775807, which older firmware showed as a garbage number).
 
 From firmware 0.2.0 (the map) `v` also carries the car's place, already put on the road the phone
 matched (the route or the OpenStreetMap way), and its course:

@@ -995,6 +995,24 @@ void tolerance() {
   CHECK(allowedKmh(0, 10) == 0);
 }
 
+void noLimit() {
+  // An unrestricted road (0.2.14): -1, and the Int.max older apps sent, mean no limit at all —
+  // never a number that wrapped around.
+  Message m;
+  const char* minus = "{\"t\":\"v\",\"now\":1,\"kmh\":180,\"lim\":-1}";
+  CHECK(proto::parse(minus, strlen(minus), m) && m.lim == kNoLimit);
+  const char* huge = "{\"t\":\"v\",\"now\":1,\"kmh\":180,\"lim\":9223372036854775807}";
+  CHECK(proto::parse(huge, strlen(huge), m) && m.lim == kNoLimit);
+  const char* big = "{\"t\":\"v\",\"now\":1,\"kmh\":180,\"lim\":2147483648}";
+  CHECK(proto::parse(big, strlen(big), m) && m.lim == kNoLimit);
+  const char* real = "{\"t\":\"v\",\"now\":1,\"kmh\":118,\"lim\":130}";
+  CHECK(proto::parse(real, strlen(real), m) && m.lim == 130);
+  const char* none = "{\"t\":\"v\",\"now\":1,\"kmh\":50}";
+  CHECK(proto::parse(none, strlen(none), m) && m.lim == 0);
+  const char* cam = "{\"t\":\"s\",\"cam\":{\"k\":\"fixed\",\"d\":300,\"vmax\":9223372036854775807,\"label\":\"x\"}}";
+  CHECK(proto::parse(cam, strlen(cam), m) && m.scene.cam.present && m.scene.cam.vmax == 0);
+}
+
 int runChecks() {
   framing();
   parsing();
@@ -1008,6 +1026,7 @@ int runChecks() {
   launch();
   notices();
   tolerance();
+  noLimit();
   printf("Checks: %d passed, %d failed\n", g_passed, g_failed);
   return g_failed;
 }

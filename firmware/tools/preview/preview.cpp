@@ -171,7 +171,7 @@ struct Sim {
 
   void vehicle() {
     char lim_[24] = "", pos[96] = "";
-    if (lim > 0) snprintf(lim_, sizeof(lim_), ",\"lim\":%d", lim);
+    if (lim != 0) snprintf(lim_, sizeof(lim_), ",\"lim\":%d", lim);
     if (hasPos) snprintf(pos, sizeof(pos), ",\"lat\":%.6f,\"lon\":%.6f,\"hdg\":%.1f", lat, lon, hdg);
     sendf("{\"t\":\"v\",\"now\":%lld,\"kmh\":%.1f%s%s}", static_cast<long long>(phone() - 30), kmh, lim_, pos);
   }
@@ -780,6 +780,18 @@ void runAll() {
     shoot(s, "17-no-limit", "Ohne Tempolimit");
   }
   {
+    // An unrestricted Autobahn (0.2.14): Zeichen 282, the ring 0–260 with 130 at the top.
+    Sim s(true);
+    s.step(2600);
+    s.connect();
+    s.drive(178, -1);
+    s.step(1500);
+    shoot(s, "17b-unlimited", "Autobahn ohne Limit");
+    s.app.gesture(Gesture{GestureType::Tap}, s.now);
+    s.step(300);
+    shoot(s, "17c-unlimited-focus", "Ohne Limit \xc2\xb7 Fokus");
+  }
+  {
     Sim s(true);
     s.step(2600);
     s.connect();
@@ -1138,6 +1150,9 @@ void runAll() {
     s.drive(118, 120);
     s.step(1300);
     shoot(s, "58-clock-drive-motorway", "Uhr w\xc3\xa4hrend der Fahrt \xc2\xb7 120");
+    s.drive(186, -1);
+    s.step(1300);
+    shoot(s, "58b-clock-drive-unlimited", "Uhr w\xc3\xa4hrend der Fahrt \xc2\xb7 ohne Limit");
   }
   {
     Sim s(true);

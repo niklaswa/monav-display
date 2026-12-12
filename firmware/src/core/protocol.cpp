@@ -88,10 +88,26 @@ float asFloat(JsonVariantConst v, float fallback = 0) {
   return fallback;
 }
 
+/** An int, clamped to int's range: a 64-bit value or a huge double never wraps around. */
 int asInt(JsonVariantConst v, int fallback) {
+  constexpr double lo = static_cast<double>(INT32_MIN), hi = static_cast<double>(INT32_MAX);
   if (v.is<int>()) return v.as<int>();
-  if (v.is<float>() || v.is<double>()) return static_cast<int>(std::lround(v.as<double>()));
+  if (v.is<int64_t>()) {
+    const int64_t n = v.as<int64_t>();
+    return n > INT32_MAX ? INT32_MAX : n < INT32_MIN ? INT32_MIN : static_cast<int>(n);
+  }
+  if (v.is<float>() || v.is<double>()) {
+    const double d = v.as<double>();
+    if (std::isnan(d)) return fallback;
+    return d >= hi ? INT32_MAX : d <= lo ? INT32_MIN : static_cast<int>(std::lround(d));
+  }
   return fallback;
+}
+
+/** A sign's limit in km/h: 0 (none) unless it is a real one. */
+int asVmax(JsonVariantConst v) {
+  const int n = asInt(v, 0);
+  return n > 0 && n <= kMaxLimit ? n : 0;
 }
 
 LightState lightState(const char* s) {
@@ -154,14 +170,14 @@ void parseScene(JsonObjectConst doc, Scene& sc) {
     sc.cam.present = true;
     sc.cam.kind = camKind(cam["k"]);
     sc.cam.d = asFloat(cam["d"]);
-    sc.cam.vmax = asInt(cam["vmax"], 0);
+    sc.cam.vmax = asVmax(cam["vmax"]);
     copyStr(sc.cam.label, sizeof(sc.cam.label), cam["label"]);
   }
 
   JsonObjectConst sec = doc["sec"];
   if (!sec.isNull()) {
     sc.sec.present = true;
-    sc.sec.vmax = asInt(sec["vmax"], 0);
+    sc.sec.vmax = asVmax(sec["vmax"]);
     sc.sec.avg = asFloat(sec["avg"]);
   }
 
@@ -269,7 +285,7 @@ bool parse(const char* json, size_t len, Message& out) {
     out.kmh = asFloat(obj["kmh"]);
     if (!std::isfinite(out.kmh) || out.kmh < 0) out.kmh = 0;
     out.lim = asInt(obj["lim"], 0);
-    if (out.lim < 0) out.lim = 0;
+    if (out.lim < 0 || out.lim > kMaxLimit) out.lim = kNoLimit;
     parsePlace(obj, out);
     if (!obj["hdg"].isNull()) {
       out.hdg = asFloat(obj["hdg"]);

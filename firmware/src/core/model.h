@@ -30,6 +30,15 @@ enum class TurnKind : uint8_t {
   Other,
 };
 
+/**
+ * `lim` for a road without any limit (an unrestricted Autobahn): the display shows Zeichen 282
+ * (0.2.14). The phone sends -1; any negative value and anything above kMaxLimit means the same —
+ * apps before 0.2.14 sent Swift's Int.max there, which once came out as a garbage number.
+ */
+constexpr int kNoLimit = -1;
+/** The highest real limit in km/h; above it a value is no limit (see kNoLimit). */
+constexpr int kMaxLimit = 300;
+
 struct Light {
   bool present = false;
   LightState st = LightState::Unknown;
@@ -139,7 +148,7 @@ struct Message {
 
   // v
   float kmh = 0;
-  int lim = 0;  // 0 = no limit known
+  int lim = 0;  // 0 = no limit known, kNoLimit = no limit at all (0.2.14)
   bool hasPos = false;  // v (0.2.0): the car's place on the matched road
   double lat = 0;       // v, map, route
   double lon = 0;
