@@ -347,11 +347,13 @@ answered with `{"t":"img","st":"cleared","id":0}`.
 ```
 
 The answer to `icon?`: a baseline JPEG of exactly 192 × 192 pixels, at most 64 KiB, the square
-artwork without rounded corners (the display rounds them). The display keeps the last dozen in
-memory, answers `{"t":"icon","st":"ready","id":11}` (or `"error"` with `err`) and draws the icon
+artwork without rounded corners (the display rounds them). The display keeps the last dozen (in
+flash since 0.2.16, so they outlast the car switching it off), answers `{"t":"icon","st":"ready","id":11}` (or `"error"` with `err`) and draws the icon
 from then on. `missing`: there is none; the display keeps its own symbol (a rounded square in a
 colour of the app's with its initial, a handset for calls). Monav looks icons up in the App Store by
-bundle identifier and keeps them; its own icon it brings along.
+bundle identifier and keeps them; its own icon it brings along. From 0.2.16 a new notification
+whose icon was asked for waits until the icon is there, `missing` comes, or 2.5 s have passed —
+so it does not appear with the initial and switch to the icon a moment later. Calls never wait.
 
 ### Route (`route`)
 

@@ -179,6 +179,8 @@ void timeSync() {
 
 class TestPlatform : public Platform {
  public:
+  std::string iconFor;  // the one app whose icon the display has
+  bool hasIcon(const char* app) override { return !iconFor.empty() && iconFor == app; }
   std::string token;
   std::vector<std::string> sent;
   int disconnects = 0;
@@ -951,8 +953,14 @@ void notices() {
   a.message(parsed("{\"t\":\"cfg\",\"ntf\":\"all\"}"), now);
   const size_t sentBefore = p.sent.size();
   a.notice(notice(2, ancs::Category::Social, "x.chat"), false, now);
-  CHECK(a.noticeShowing());
+  // 0.2.15: it waits for its icon — the phone has none, so it comes at once after all.
+  CHECK(!a.noticeShowing());
   CHECK(p.sent.size() == sentBefore + 1 && p.sent.back().find("icon?") != std::string::npos);
+  a.tick(now += 33);
+  CHECK(!a.noticeShowing());
+  a.message(parsed("{\"t\":\"icon\",\"op\":\"missing\",\"app\":\"x.chat\"}"), now);
+  a.tick(now += 33);
+  CHECK(a.noticeShowing());
   a.notice(notice(3, ancs::Category::Email, "x.chat"), false, now);  // queued, no second icon request
   CHECK(p.sent.size() == sentBefore + 1);
   ancs::Notice pre = notice(4, ancs::Category::Social, "x.chat");
@@ -987,6 +995,29 @@ void notices() {
   a.notice(notice(12, ancs::Category::Social, "x.chat"), false, now);
   a.frame(f, now);
   CHECK(f.notice.style == Frame::Notice::Style::Full);
+  a.noticeRemoved(12, now);
+  for (int i = 0; i < 20; i++) a.tick(now += 33);
+  // An icon on its way: the notification waits until it is there ...
+  a.notice(notice(13, ancs::Category::Social, "y.mail"), false, now);
+  a.tick(now += 500);
+  CHECK(!a.noticeShowing());
+  p.iconFor = "y.mail";
+  a.tick(now += 33);
+  CHECK(a.noticeShowing());
+  a.noticeRemoved(13, now);
+  for (int i = 0; i < 20; i++) a.tick(now += 33);
+  // ... or at most kIconWaitMs; and taken back while waiting, it never shows.
+  a.notice(notice(14, ancs::Category::Social, "z.news"), false, now);
+  a.tick(now += App::kIconWaitMs - 100);
+  CHECK(!a.noticeShowing());
+  a.tick(now += 200);
+  CHECK(a.noticeShowing());
+  a.noticeRemoved(14, now);
+  for (int i = 0; i < 20; i++) a.tick(now += 33);
+  a.notice(notice(15, ancs::Category::Social, "w.other"), false, now);
+  a.noticeRemoved(15, now);
+  a.tick(now += App::kIconWaitMs + 100);
+  CHECK(!a.noticeShowing());
   // Gone with the connection.
   a.disconnected(now);
   CHECK(!p.noticeLink);

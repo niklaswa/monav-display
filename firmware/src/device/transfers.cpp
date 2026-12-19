@@ -150,9 +150,17 @@ uint8_t s_imgJobId = 0;
 //
 // Decoded into a small cache in PSRAM, least recently shown out first. The worker never overwrites
 // the slot the UI showed last; the UI looks icons up by bundle id under s_lock.
+//
+// Each cache slot is also kept in the flash's data partition (0.2.15), behind the photo theme's
+// picture: the board loses power with the car, and without it every drive began with letters
+// instead of icons. A slot: one sector of header (magic, JPEG length, bundle id), then the JPEG.
+// The header is erased first and written last, so a write cut short leaves no icon.
 
 constexpr int kIcons = 12;
 constexpr size_t kIconJpgMax = 64 * 1024;
+constexpr uint32_t kIconMagic = 0x43494E4D;  // "MNIC"
+constexpr size_t kIconBase = 0x50000;        // past the picture (256 KiB + its header)
+constexpr size_t kIconStride = 4096 + kIconJpgMax;
 constexpr size_t kIconPx = static_cast<size_t>(AppIcon::kSize) * AppIcon::kSize;
 struct IconSlot {
   char app[64];
@@ -532,6 +540,50 @@ void loadWallpaper() {
 
 // --- Icons (worker) ------------------------------------------------------------------------------
 
+bool writeIcon(int slot, const char* app, const uint8_t* jpg, size_t len) {
+  if (s_wallPart == nullptr || len > kIconJpgMax) return false;
+  const size_t base = kIconBase + static_cast<size_t>(slot) * kIconStride;
+  if (base + kIconStride > s_wallPart->size) return false;
+  const size_t total = 4096 + (len + kSector - 1) / kSector * kSector;
+  for (size_t off = 0; off < total; off += kSector) {
+    if (esp_partition_erase_range(s_wallPart, base + off, kSector) != ESP_OK) return false;
+    feedWatchdog();
+  }
+  if (esp_partition_write(s_wallPart, base + 4096, jpg, len) != ESP_OK) return false;
+  uint32_t header[4 + 16] = {kIconMagic, static_cast<uint32_t>(len), 0, 0};
+  snprintf(reinterpret_cast<char*>(&header[4]), 64, "%s", app);
+  return esp_partition_write(s_wallPart, base, header, sizeof(header)) == ESP_OK;
+}
+
+/** At boot: the icons kept in flash into the cache, each in the slot it was saved from. */
+void loadIcons() {
+  if (s_wallPart == nullptr || s_iconTmp == nullptr) return;
+  uint8_t* jpg = static_cast<uint8_t*>(heap_caps_malloc(kIconJpgMax, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+  if (jpg == nullptr) return;
+  int loaded = 0;
+  for (int i = 0; i < kIcons; i++) {
+    const size_t base = kIconBase + static_cast<size_t>(i) * kIconStride;
+    uint32_t header[4 + 16] = {0};
+    if (s_icons[i].px == nullptr || base + kIconStride > s_wallPart->size ||
+        esp_partition_read(s_wallPart, base, header, sizeof(header)) != ESP_OK || header[0] != kIconMagic ||
+        header[1] == 0 || header[1] > kIconJpgMax) {
+      continue;
+    }
+    char app[64];
+    memcpy(app, &header[4], sizeof(app));
+    app[sizeof(app) - 1] = 0;
+    if (app[0] == 0 || esp_partition_read(s_wallPart, base + 4096, jpg, header[1]) != ESP_OK ||
+        !ui::decodeImage(jpg, header[1], s_icons[i].px, AppIcon::kSize, AppIcon::kSize)) {
+      continue;
+    }
+    memcpy(s_icons[i].app, app, sizeof(app));
+    s_icons[i].ready = true;
+    loaded++;
+  }
+  heap_caps_free(jpg);
+  if (loaded > 0) Serial.printf("icon: %d kept icons loaded\n", loaded);
+}
+
 void iconPump() {
   uint8_t* jpg = nullptr;
   size_t len = 0;
@@ -549,8 +601,8 @@ void iconPump() {
   if (jpg == nullptr) return;
   const bool ok = s_iconTmp != nullptr &&
                   ui::decodeImage(jpg, len, s_iconTmp, AppIcon::kSize, AppIcon::kSize, feedWatchdog);
-  heap_caps_free(jpg);
   if (!ok) {
+    heap_caps_free(jpg);
     Serial.printf("icon: #%u for %s did not decode\n", id, app);
     queueState("icon", "error", id, "decode");
     return;
@@ -576,6 +628,7 @@ void iconPump() {
   }
   portEXIT_CRITICAL(&s_lock);
   if (slot < 0) {
+    heap_caps_free(jpg);
     queueState("icon", "error", id, "no memory");
     return;
   }
@@ -584,7 +637,9 @@ void iconPump() {
   s_icons[slot].ready = true;
   s_icons[slot].used = ++s_iconClock;
   portEXIT_CRITICAL(&s_lock);
-  Serial.printf("icon: %s (%u bytes)\n", app, static_cast<unsigned>(len));
+  const bool saved = writeIcon(slot, app, jpg, len);
+  heap_caps_free(jpg);
+  Serial.printf("icon: %s (%u bytes)%s\n", app, static_cast<unsigned>(len), saved ? "" : " - NOT saved");
   queueState("icon", "ready", id);
 }
 
@@ -810,6 +865,7 @@ bool begin() {
     slot = IconSlot{};
     slot.px = static_cast<uint16_t*>(heap_caps_malloc(kIconPx * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
   }
+  loadIcons();
   // Core 0 next to BLE, the push and the second drawing task (same priority: it takes turns
   // with the drawing instead of waiting for a gap that never comes in a busy layout).
   xTaskCreatePinnedToCore(workerTask, "bulk", 8192, nullptr, 2, &s_worker, 0);

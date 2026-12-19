@@ -593,6 +593,8 @@ void noticeShots() {
     Sim s(true);
     parked(s, false);
     s.app.notice(makeNotice(8, ancs::Category::Email, "app.example.mail", "Post", "Deutsche Bahn", kMsg), false, s.now);
+    // The phone has no icon for it (0.2.15: until it says so, the notification waits).
+    s.send("{\"t\":\"icon\",\"op\":\"missing\",\"app\":\"app.example.mail\"}");
     s.step(2600);
     shoot(s, "51-notice-noicon", "Mitteilung \xc2\xb7 ohne Icon, ohne Text");
   }

@@ -122,6 +122,8 @@ class InboxCallbacks : public NimBLECharacteristicCallbacks {
       if (t == MsgType::Ota || t == MsgType::Map || t == MsgType::Route || t == MsgType::Image || t == MsgType::Icon) {
         // Transfers are set up right here, so bytes that follow the announcement at once find it.
         transfers::control(s_rxEvent.msg);
+        // An icon the phone does not have: the app stops holding notifications for it.
+        if (t == MsgType::Icon && s_rxEvent.msg.op == TransferOp::Missing) pushEvent(s_rxEvent);
       } else {
         pushEvent(s_rxEvent);
       }

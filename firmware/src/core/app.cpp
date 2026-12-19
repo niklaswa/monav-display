@@ -88,6 +88,7 @@ void App::connected(uint64_t now) {
   (void)now;
   connected_ = true;
   iconAskedCount_ = 0;
+  for (bool& g : iconGone_) g = false;
   setAuthorized(false);
   denied_ = false;
   devSession_ = false;
@@ -102,6 +103,7 @@ void App::disconnected(uint64_t now) {
   disconnectedAt_ = now;
   // The notifications came over this connection: a ringing call cannot be answered any more.
   noticeQueued_ = 0;
+  noticeHeldCount_ = 0;
   if (noticeOn_ && noticeUntil_ != 0) hideNotice(now);
   snprintf(noticeLinkState_, sizeof(noticeLinkState_), "off");
   logf("app: phone disconnected");
@@ -237,6 +239,14 @@ void App::message(const Message& m, uint64_t now) {
     case MsgType::Chargers:
       chargers_ = m.chargers;
       break;
+    case MsgType::Icon:
+      // Only `missing` comes here (the transfers take the rest): a notice waiting for it goes now.
+      if (m.op == TransferOp::Missing) {
+        for (int i = 0; i < iconAskedCount_; i++) {
+          if (strcmp(iconAsked_[i], m.app) == 0) iconGone_[i] = true;
+        }
+      }
+      break;
     case MsgType::Battery:
       if (m.batOn != charging_) logf("app: charging %s", m.batOn ? "started" : "ended");
       charging_ = m.batOn;
@@ -292,6 +302,7 @@ void App::message(const Message& m, uint64_t now) {
              noticeText_ ? ", with text" : "", noticeAlwaysFull_ ? ", always large" : "");
         if (noticeMode_ == NoticeMode::Off) {
           noticeQueued_ = 0;
+          noticeHeldCount_ = 0;
           if (noticeOn_ && noticeUntil_ != 0) hideNotice(now);
         }
         updateNoticeLink();
@@ -462,16 +473,18 @@ bool App::noticeWanted(const ancs::Notice& n) const {
   return true;
 }
 
-void App::askIcon(const char* app) {
-  if (!authorized_ || app == nullptr || app[0] == 0 || p_.hasIcon(app)) return;
+bool App::askIcon(const char* app) {
+  if (!authorized_ || app == nullptr || app[0] == 0 || p_.hasIcon(app)) return false;
   for (int i = 0; i < iconAskedCount_; i++) {
-    if (strcmp(iconAsked_[i], app) == 0) return;
+    if (strcmp(iconAsked_[i], app) == 0) return !iconGone_[i];
   }
-  if (iconAskedCount_ >= kIconAsks) return;
+  if (iconAskedCount_ >= kIconAsks) return false;
+  iconGone_[iconAskedCount_] = false;
   snprintf(iconAsked_[iconAskedCount_++], sizeof(iconAsked_[0]), "%s", app);
   char out[112];
   const size_t n = proto::buildIconRequest(out, sizeof(out), app);
   if (n > 0) p_.send(out, n);
+  return n > 0;
 }
 
 void App::showNotice(const ancs::Notice& n, uint64_t now) {
@@ -496,12 +509,32 @@ void App::notice(const ancs::Notice& n, bool modified, uint64_t now) {
     for (int i = 0; i < noticeQueued_; i++) {
       if (noticeQueue_[i].uid == n.uid) noticeQueue_[i] = n;
     }
+    for (int i = 0; i < noticeHeldCount_; i++) {
+      if (noticeHeld_[i].uid == n.uid) noticeHeld_[i] = n;
+    }
     return;
   }
   if (!noticeWanted(n)) return;
   logf("app: notification %u (category %d) from %s", static_cast<unsigned>(n.uid), static_cast<int>(n.category),
        n.app);
-  askIcon(n.app);
+  // Its icon on the way: it waits for it (a call does not — it rings now, a handset is its symbol).
+  if (askIcon(n.app) && !n.isCall()) {
+    if (noticeHeldCount_ == kNoticeQueue) {
+      noticeIn(noticeHeld_[0], now);
+      for (int i = 1; i < kNoticeQueue; i++) {
+        noticeHeld_[i - 1] = noticeHeld_[i];
+        noticeHeldUntil_[i - 1] = noticeHeldUntil_[i];
+      }
+      noticeHeldCount_--;
+    }
+    noticeHeld_[noticeHeldCount_] = n;
+    noticeHeldUntil_[noticeHeldCount_++] = now + kIconWaitMs;
+    return;
+  }
+  noticeIn(n, now);
+}
+
+void App::noticeIn(const ancs::Notice& n, uint64_t now) {
   const bool visible = noticeOn_ && noticeUntil_ != 0;
   if (!noticeOn_) {
     showNotice(n, now);
@@ -526,6 +559,14 @@ void App::notice(const ancs::Notice& n, bool modified, uint64_t now) {
 
 void App::noticeRemoved(uint32_t uid, uint64_t now) {
   if (noticeOn_ && noticeCur_.uid == uid) hideNotice(now);
+  int h = 0;
+  for (int i = 0; i < noticeHeldCount_; i++) {
+    if (noticeHeld_[i].uid != uid) {
+      noticeHeld_[h] = noticeHeld_[i];
+      noticeHeldUntil_[h++] = noticeHeldUntil_[i];
+    }
+  }
+  noticeHeldCount_ = h;
   int k = 0;
   for (int i = 0; i < noticeQueued_; i++) {
     if (noticeQueue_[i].uid != uid) noticeQueue_[k++] = noticeQueue_[i];
@@ -534,6 +575,18 @@ void App::noticeRemoved(uint32_t uid, uint64_t now) {
 }
 
 void App::tickNotices(uint64_t now) {
+  // Held ones go in order, each once its icon is there, the phone has none, or it waited long enough.
+  while (noticeHeldCount_ > 0) {
+    const ancs::Notice& n = noticeHeld_[0];
+    if (now < noticeHeldUntil_[0] && !p_.hasIcon(n.app) && askIcon(n.app)) break;
+    const ancs::Notice next = n;
+    for (int i = 1; i < noticeHeldCount_; i++) {
+      noticeHeld_[i - 1] = noticeHeld_[i];
+      noticeHeldUntil_[i - 1] = noticeHeldUntil_[i];
+    }
+    noticeHeldCount_--;
+    noticeIn(next, now);
+  }
   if (!noticeOn_) return;
   if (noticeUntil_ != 0) {
     // More waiting: each goes sooner. A call stays until it ends.

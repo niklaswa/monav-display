@@ -91,7 +91,7 @@ class Platform {
 class App {
  public:
   /** The firmware version: the one place it is written (the app's bundling script reads it here). */
-  static constexpr const char* kFirmware = "0.2.15";
+  static constexpr const char* kFirmware = "0.2.16";
 
   static constexpr uint32_t kBootMs = 1800;
   static constexpr uint32_t kPairedMs = 2600;
@@ -117,6 +117,7 @@ class App {
   static constexpr float kNoticeFullKmh = 5;         // slower than this (parked): the whole glass
   static constexpr int kNoticeQueue = 4;
   static constexpr int kIconAsks = 12;               // icons asked for on one connection
+  static constexpr uint32_t kIconWaitMs = 2500;      // a notification waits this long for its app's icon
   static constexpr float kCameraNearM = 1000;
   static constexpr float kCameraAlertM = 400;
   static constexpr float kLightNearM = 400;
@@ -181,7 +182,10 @@ class App {
   void showNotice(const ancs::Notice& n, uint64_t now);
   void hideNotice(uint64_t now);
   void tickNotices(uint64_t now);
-  void askIcon(const char* app);
+  /** Asks the phone for the app's icon unless the display has it; true while one is on its way. */
+  bool askIcon(const char* app);
+  /** A new notification, once its icon is there (or will not come): shown or queued. */
+  void noticeIn(const ancs::Notice& n, uint64_t now);
   void updateNoticeLink();
   bool noticeFull(uint64_t now) const;
   void toast(Str text, uint64_t now);
@@ -283,7 +287,13 @@ class App {
   ancs::Notice noticeQueue_[kNoticeQueue];
   int noticeQueued_ = 0;
   char iconAsked_[kIconAsks][64] = {};
+  bool iconGone_[kIconAsks] = {};  // the phone has none for it (`icon` op missing)
   int iconAskedCount_ = 0;
+  // New notifications waiting for their app's icon (0.2.15), oldest first: without it the icon's
+  // place showed the app's letter for a moment, then the icon popped in.
+  ancs::Notice noticeHeld_[kNoticeQueue];
+  uint64_t noticeHeldUntil_[kNoticeQueue] = {};
+  int noticeHeldCount_ = 0;
 
   // Overlays
   float hold_ = 0;
