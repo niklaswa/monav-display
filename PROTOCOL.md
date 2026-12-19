@@ -108,8 +108,12 @@ one, so the map glides instead of stepping.
 
 Every part is optional; a part left out means there is nothing of that kind to show.
 
-- `at`: the phone time the distances (`d`, metres) refer to. With the speed from `v` the display
-  can run them down between two scenes.
+- `at`: the phone time the distances (`d`, metres) refer to — the time of the GPS fix they were
+  measured at, not when the scene is sent (Monav from build 33; before, a figure up to a second old
+  went out stamped "now" and jumped back up on the glass). With the speed from `v` the display
+  can run them down between two scenes. From 0.2.16 a distance to the same target that comes in
+  a little farther than the glass shows (< 40 m, and less than half of it) holds instead of
+  jumping up; down it follows at once.
 - `light`: the next traffic light on the way. `st` is `red`, `green`, `uncertain` (the forecast
   is not sure) or `unknown`; `from` is when the current phase began, `to` when it ends (left out:
   not within the forecast). `adv` is the speed that catches the green phase, `0` when green cannot

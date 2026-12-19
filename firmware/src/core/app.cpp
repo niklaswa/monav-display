@@ -257,17 +257,42 @@ void App::message(const Message& m, uint64_t now) {
       break;
     case MsgType::Scene: {
       rxstats::scene++;
+      // What the glass shows now, before the new scene replaces it.
+      const Scene old = scene_;
+      const bool hadScene = haveScene_;
+      const float oldCam = old.cam.present ? runDown(old.cam.d) : -1;
+      const float oldLight = old.light.present ? runDown(old.light.d) : -1;
+      const float oldTurn = old.turn.present ? runDown(old.turn.d) : -1;
       scene_ = m.scene;
       haveScene_ = true;
-      // Distances refer to Scene::at; the scene is already that old when it arrives.
+      // Distances refer to Scene::at (the phone's last fix); the scene is already that old when it arrives.
       double age = 0;
       if (time_.valid() && scene_.at > 0) {
         age = static_cast<double>(time_.phoneNow(now) - scene_.at) / 1000.0;
         if (age < 0) age = 0;
-        if (age > 10) age = 10;
+        if (age > kSceneMaxAgeS) age = kSceneMaxAgeS;
       }
       const bool fresh = haveV_ && now - lastV_ <= kVehicleStaleMs;
       sceneOdo_ = odo_ - (fresh ? kmh_ / 3.6 * age : 0.0);
+      // The same camera, light or turn a few metres farther than a moment ago is GPS noise (or a
+      // straight line where the road bends), not the car going back: the distance holds instead of
+      // jumping up (0.2.16). Down it follows the phone at once, and a big jump is something new.
+      if (hadScene) {
+        auto hold = [&](bool same, float before, float& d) {
+          if (!same || before < 0) return;
+          const float up = runDown(d) - before;
+          // Right at a target that is passed, the next one a little behind it is new: no hold there.
+          if (up > 0 && up < kDistanceJitterM && up < before * 0.5f) d -= up;
+        };
+        hold(scene_.cam.present && old.cam.present && scene_.cam.kind == old.cam.kind &&
+                 scene_.cam.vmax == old.cam.vmax && strcmp(scene_.cam.label, old.cam.label) == 0,
+             oldCam, scene_.cam.d);
+        hold(scene_.light.present && old.light.present && scene_.light.lane == old.light.lane, oldLight,
+             scene_.light.d);
+        hold(scene_.turn.present && old.turn.present && scene_.turn.kind == old.turn.kind &&
+                 strcmp(scene_.turn.road, old.turn.road) == 0,
+             oldTurn, scene_.turn.d);
+      }
       break;
     }
     case MsgType::Config:

@@ -121,6 +121,10 @@ class App {
   static constexpr float kCameraNearM = 1000;
   static constexpr float kCameraAlertM = 400;
   static constexpr float kLightNearM = 400;
+  /** A distance to the same target this much farther than shown is noise: it holds (0.2.16). */
+  static constexpr float kDistanceJitterM = 40;
+  /** How old a scene's distances may be (the phone's last fix; longer in a tunnel). */
+  static constexpr double kSceneMaxAgeS = 30;
   /** The light layout takes over from this far before a light (0.2.15). */
   static constexpr float kLightFocusM = 600;
 

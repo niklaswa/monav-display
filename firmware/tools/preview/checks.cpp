@@ -602,6 +602,58 @@ void app() {
     CHECK(f.lightLeft > 7.9f && f.lightLeft < 8.1f);
     CHECK(f.lightPhase > 0.39f && f.lightPhase < 0.41f);
     CHECK(f.primary == Card::Light);
+
+    // 0.2.16: a camera counting down while the phone's figures wobble by GPS noise. Measured at
+    // the fix a second before each scene, ±8 m: the glass only ever counts down.
+    auto drive = [&](int ms) {
+      for (int t = 0; t < ms; t += 33) {
+        now += 33;
+        if ((t / 33) % 3 == 0) {
+          snprintf(buf, sizeof(buf), "{\"t\":\"v\",\"now\":%lld,\"kmh\":36,\"lim\":50}", static_cast<long long>(phone()));
+          a.message(parsed(buf), now);
+        }
+        a.tick(now);
+      }
+    };
+    float truth = 300;  // metres to the camera right now
+    float lowest = 1e9f;
+    bool rose = false;
+    const float noise[] = {8, -6, 7, 0, -8, 5, 8, -3, 6, -7, 4, 8, -5};
+    for (int k = 0; k < 13; k++) {
+      // The fix was a second ago: then the camera was 10 m farther. Plus the noise.
+      const float measured = truth + 10 + noise[k];
+      snprintf(buf, sizeof(buf), "{\"t\":\"s\",\"at\":%lld,\"cam\":{\"k\":\"fixed\",\"d\":%d,\"vmax\":50}}",
+               static_cast<long long>(phone() - 1000), static_cast<int>(measured));
+      a.message(parsed(buf), now);
+      a.frame(f, now);
+      if (f.camD > lowest + 0.5f) rose = true;
+      lowest = std::min(lowest, f.camD);
+      CHECK(std::fabs(f.camD - truth) < 12);
+      for (int step = 0; step < 4; step++) {
+        const uint64_t before = now;
+        drive(500);
+        truth -= 10.0f * static_cast<float>(now - before) / 1000.0f;  // 36 km/h
+        a.frame(f, now);
+        if (f.camD > lowest + 0.5f) rose = true;
+        lowest = std::min(lowest, f.camD);
+      }
+    }
+    CHECK(!rose);
+    // Passed it, the next one 30 m on: that is new, no hold.
+    snprintf(buf, sizeof(buf), "{\"t\":\"s\",\"at\":%lld,\"cam\":{\"k\":\"fixed\",\"d\":2,\"vmax\":50}}",
+             static_cast<long long>(phone()));
+    a.message(parsed(buf), now);
+    snprintf(buf, sizeof(buf), "{\"t\":\"s\",\"at\":%lld,\"cam\":{\"k\":\"fixed\",\"d\":30,\"vmax\":50}}",
+             static_cast<long long>(phone()));
+    a.message(parsed(buf), now);
+    a.frame(f, now);
+    CHECK(f.camD > 28);
+    // A different camera farther away: shown as it is.
+    snprintf(buf, sizeof(buf), "{\"t\":\"s\",\"at\":%lld,\"cam\":{\"k\":\"mobile\",\"d\":45,\"vmax\":30}}",
+             static_cast<long long>(phone()));
+    a.message(parsed(buf), now);
+    a.frame(f, now);
+    CHECK(f.camD > 43);
   }
 }
 
