@@ -516,7 +516,7 @@ Route makeRoute(const MapImage& m, const std::vector<std::pair<float, float>>& p
   return r;
 }
 
-/** A drive in the map layout: connected, driving, two taps (hud → focus → map). */
+/** A drive in the map layout: connected, driving, three taps (hud → light → focus → map). */
 void mapDrive(Sim& s, const MapImage& m, float px, float py, float hdg, float kmh, int lim, const char* lang = "de") {
   s.step(2600);
   s.connect(kToken, lang);
@@ -524,8 +524,7 @@ void mapDrive(Sim& s, const MapImage& m, float px, float py, float hdg, float km
   s.place(m, px, py, hdg);
   s.drive(kmh, lim);
   s.step(400);
-  s.app.gesture(Gesture{GestureType::Tap}, s.now);
-  s.app.gesture(Gesture{GestureType::Tap}, s.now);
+  for (int i = 0; i < 3; i++) s.app.gesture(Gesture{GestureType::Tap}, s.now);
 }
 
 /** mapDrive at the sample's car, on its route. */
@@ -711,6 +710,40 @@ void runAll() {
     s.step(300);
     shoot(s, "11-light-standing", "Halt an Rot");
   }
+  // --- Light layout (0.2.15): one tap from the HUD, a light ahead takes over the glass ---
+  {
+    struct Shot {
+      const char* name;
+      const char* title;
+      float kmh;
+      const char* st;
+      int from, to, d, adv;
+      const char* lane;
+      const char* lang;
+    };
+    const Shot shots[] = {
+        {"11a-light-view-slower", "Ampel-Ansicht \xc2\xb7 langsamer", 52, "red", -20000, 14000, 190, 45, nullptr, "de"},
+        {"11b-light-view-faster", "Ampel-Ansicht \xc2\xb7 schneller", 38, "green", -9000, 11000, 280, 49, "straight", "de"},
+        {"11c-light-view-keep", "Ampel-Ansicht \xc2\xb7 Tempo halten", 46, "green", -6000, 22000, 320, -1, nullptr, "de"},
+        {"11d-light-view-coast", "Ampel-Ansicht \xc2\xb7 ausrollen", 48, "red", -9000, 21000, 260, 0, "left", "de"},
+        {"11e-light-view-standing", "Ampel-Ansicht \xc2\xb7 Halt an Rot", 0, "red", -26000, 12000, 8, -1, nullptr, "de"},
+        {"11f-light-view-go", "Ampel-Ansicht \xc2\xb7 gr\xc3\xbcn im Stand", 0, "green", -2000, 24000, 6, -1, nullptr, "de"},
+        {"11g-light-view-far", "Ampel-Ansicht \xc2\xb7 550 m, ohne Prognose", 50, "unknown", 0, 0, 550, -1, nullptr, "de"},
+        {"11h-light-view-english", "Light view \xc2\xb7 English", 52, "uncertain", -20000, 9000, 230, 45, nullptr, "en"},
+    };
+    for (const Shot& sh : shots) {
+      Sim s(true);
+      s.step(2600);
+      s.connect(kToken, sh.lang);
+      s.step(App::kWelcomeMs);
+      s.drive(sh.kmh, 50);
+      s.step(500);
+      s.app.gesture(Gesture{GestureType::Tap}, s.now);
+      scene(s, light(s, sh.st, sh.from, sh.to, sh.d, sh.adv, sh.lane));
+      s.step(300);
+      shoot(s, sh.name, sh.title);
+    }
+  }
   {
     Sim s(true);
     s.step(2600);
@@ -768,8 +801,9 @@ void runAll() {
     s.drive(46, 50);
     s.step(500);
     s.app.gesture(Gesture{GestureType::Tap}, s.now);
+    s.app.gesture(Gesture{GestureType::Tap}, s.now);
     s.step(300);
-    shoot(s, "16-focus", "Fokus (Tippen)");
+    shoot(s, "16-focus", "Fokus (2\xc3\x97 Tippen)");
   }
   {
     Sim s(true);
@@ -787,6 +821,7 @@ void runAll() {
     s.drive(178, -1);
     s.step(1500);
     shoot(s, "17b-unlimited", "Autobahn ohne Limit");
+    s.app.gesture(Gesture{GestureType::Tap}, s.now);
     s.app.gesture(Gesture{GestureType::Tap}, s.now);
     s.step(300);
     shoot(s, "17c-unlimited-focus", "Ohne Limit \xc2\xb7 Fokus");

@@ -91,7 +91,7 @@ class Platform {
 class App {
  public:
   /** The firmware version: the one place it is written (the app's bundling script reads it here). */
-  static constexpr const char* kFirmware = "0.2.14";
+  static constexpr const char* kFirmware = "0.2.15";
 
   static constexpr uint32_t kBootMs = 1800;
   static constexpr uint32_t kPairedMs = 2600;
@@ -120,6 +120,8 @@ class App {
   static constexpr float kCameraNearM = 1000;
   static constexpr float kCameraAlertM = 400;
   static constexpr float kLightNearM = 400;
+  /** The light layout takes over from this far before a light (0.2.15). */
+  static constexpr float kLightFocusM = 600;
 
   App(Platform& platform, const char* id);
 

@@ -239,7 +239,10 @@ the service is missing or subscribing is refused; the display tries again every 
 display in Settings › Bluetooth), `off`. `icon?` (0.2.11) asks for an app's icon, once per app and
 connection; see `icon` below.
 
-`layout` (0.2.0) is what a tap on the glass picked: `hud`, `focus`, `map` or (0.2.7) `clock`. In
+`layout` (0.2.0) is what a tap on the glass picked: `hud`, `focus`, `map`, (0.2.7) `clock` or
+(0.2.15) `light` — the HUD, but a light within 600 m takes over the whole glass (what to do as the
+headline, the speed that catches green or the seconds to the change big, the phase as the ring;
+the HUD comes back while a camera alert pulses). Taps cycle hud → light → focus → map → clock. In
 `welcome` and whenever it changes — the phone renders and sends map images only while it is `map`.
 `img` (0.2.7, in `welcome`): a picture for the photo theme is stored. `run` (0.2.8): a timed
 0–100 km/h, see `cfg.launch`.

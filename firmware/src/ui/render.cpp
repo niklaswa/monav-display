@@ -747,6 +747,139 @@ void mapScreen(Ctx& x, float mx, float my, const char* num, uint32_t numColor) {
   text(x, Font::Tiny, attr, kC, 446, col::text2, textdatum_t::baseline_center, 0.8f);
 }
 
+/**
+ * The light layout (0.2.15): a light ahead takes over the glass. What to do is the headline, the
+ * number under it is what to do it with — the speed that catches green, or the seconds until the
+ * light changes — and the ring around the glass is the phase running out in the light's colour.
+ * The car's own speed and the limit move to the bottom.
+ */
+void lightFace(Ctx& x) {
+  const Frame& f = x.f;
+  const Light& l = f.scene.light;
+  const uint32_t lc = lightColor(l.st);
+  const bool standing = f.speed < 5.0f;
+  const bool timed = f.lightLeft >= 0;
+
+  // The glass reads red or green at a glance: a glow from the rim and the phase as the ring.
+  gfx::rimGlow(x.s, kC, kC, 168, 226, 233, lc, l.st == LightState::Unknown ? 0.08f : 0.2f);
+  const uint32_t dim = gfx::mix(col::black, lc, 0.2f);
+  gfx::ringArc(x.s, kC, kC, kRingR, kRingW, kA0, kA1, dim, dim);
+  const float phase = timed ? (f.lightPhase >= 0 ? f.lightPhase : 1.0f) : 1.0f;
+  if (phase > 0.003f) {
+    gfx::ringArc(x.s, kC, kC, kRingR, kRingW, kA0, kA0 + kSweep * phase, gfx::mix(col::black, lc, 0.55f), lc,
+                 timed ? 1.0f : 0.5f);
+  }
+
+  // Middle, decided first: what to do, and the number to do it with.
+  Str action;
+  uint32_t actionColor;
+  char big[12];
+  uint32_t bigColor = lc;
+  char unit[40] = {0};
+  int chevron = 0;  // −1 down, +1 up
+  bool bigIsDistance = false;
+  const int secs = timed ? static_cast<int>(std::ceil(f.lightLeft - 0.05f)) : 0;
+  const Str until = l.st == LightState::Green ? Str::UntilRed : Str::UntilGreen;
+  auto seconds = [&]() {
+    snprintf(big, sizeof(big), "%d", secs);
+    snprintf(unit, sizeof(unit), "s %s", tr(f.lang, until));
+  };
+  auto metres = [&]() {
+    const char* u;
+    distance(f.lightD, f.lang, big, sizeof(big), &u);
+    snprintf(unit, sizeof(unit), "%s", u);
+    bigColor = col::white;
+    bigIsDistance = true;
+  };
+  if (standing) {
+    action = l.st == LightState::Red ? Str::Wait : l.st == LightState::Green ? Str::PullAway : lightLabel(l.st);
+    actionColor = lc;
+    if (timed) seconds(); else metres();
+  } else if (l.adv > 0) {
+    const float diff = static_cast<float>(l.adv) - f.speed;
+    action = diff < -2.5f ? Str::Slower : diff > 2.5f ? Str::Faster : Str::KeepSpeed;
+    actionColor = action == Str::Slower ? col::amber : col::green;
+    chevron = action == Str::Slower ? -1 : action == Str::Faster ? 1 : 0;
+    snprintf(big, sizeof(big), "%d", l.adv);
+    snprintf(unit, sizeof(unit), "%s", tr(f.lang, Str::KmhForGreen));
+    bigColor = actionColor;
+  } else if (l.adv == 0) {
+    action = Str::Coast;
+    actionColor = col::amber;
+    chevron = -1;
+    if (timed) seconds(); else metres();
+  } else if (l.st == LightState::Unknown) {
+    action = Str::NoForecast;
+    actionColor = col::text2;
+    metres();
+  } else {
+    action = Str::KeepSpeed;
+    actionColor = col::green;
+    if (timed) seconds(); else metres();
+  }
+
+  // Top: the light itself — housing, state, distance (unless the big number is it), lane.
+  {
+    char num[12];
+    const char* unit;
+    distance(f.lightD, f.lang, num, sizeof(num), &unit);
+    char dist[24];
+    if (bigIsDistance) {
+      dist[0] = 0;
+    } else {
+      snprintf(dist, sizeof(dist), " \xc2\xb7 %s %s", num, unit);
+    }
+    const char* state = tr(f.lang, lightLabel(l.st));
+    const float iconW = 18, gap = 12, laneW = l.lane != Lane::All ? 24.0f : 0.0f;
+    const int sw = width(x, Font::Title, state), dw = width(x, Font::Title, dist);
+    const float total = iconW + gap + sw + dw + laneW;
+    float px = kC - total / 2;
+    constexpr float base = 104;
+    const int lit = l.st == LightState::Red ? 0 : l.st == LightState::Green ? 2 : l.st == LightState::Uncertain ? 1 : -1;
+    icons::trafficLight(x.s, px + iconW / 2, base - 11, 42, lit, 1.0f);
+    px += iconW + gap;
+    text(x, Font::Title, state, px, base, lc, textdatum_t::baseline_left);
+    px += sw;
+    text(x, Font::Title, dist, px, base, col::white, textdatum_t::baseline_left);
+    px += dw;
+    if (laneW > 0) icons::lane(x.s, px + 14, base - 11, 10.0f, l.lane, col::white);
+  }
+
+  char line[48];
+  const Font hf = width(x, Font::Hero, tr(f.lang, action)) <= 330 ? Font::Hero : Font::Title;
+  fit(x, hf, tr(f.lang, action), 330, line, sizeof(line));
+  text(x, hf, line, kC, 172, actionColor);
+
+  constexpr float numBase = 306;
+  const Font nf = strlen(big) <= 3 ? Font::Speed : Font::SpeedMd;
+  const int nw = width(x, nf, big);
+  text(x, nf, big, kC, numBase, bigColor);
+  if (chevron != 0) {
+    icons::chevrons(x.s, kC - nw / 2.0f - 34, numBase - capHeight(nf) / 2, 22, chevron < 0, actionColor);
+  }
+  text(x, Font::Body, unit, kC, numBase + 34, col::text2);
+
+  // Bottom: the car's own speed beside the limit, small.
+  {
+    const long sp = std::lround(f.speed < 0 ? 0 : f.speed);
+    char num[8];
+    snprintf(num, sizeof(num), "%ld", sp);
+    const uint32_t status = speedStatus(f.speed, f.limit, f.tolerance);
+    const uint32_t numColor = status == col::green ? col::white : status;
+    constexpr float base = 404, signR = 19, gap = 10;
+    const int w = width(x, Font::NumSm, num);
+    const int uw = width(x, Font::Small, tr(f.lang, Str::Kmh));
+    const float group = (f.limit != 0 ? 2 * signR + gap : 0) + w + 6 + uw;
+    float px = kC - group / 2;
+    if (f.limit != 0) {
+      roadSign(x, px + signR, base - capHeight(Font::NumSm) / 2, signR, f.limit);
+      px += 2 * signR + gap;
+    }
+    text(x, Font::NumSm, num, px, base, numColor, textdatum_t::baseline_left);
+    text(x, Font::Small, tr(f.lang, Str::Kmh), px + w + 6, base, col::text2, textdatum_t::baseline_left);
+  }
+}
+
 void chronoDrive(Ctx& x);
 void stopwatchDrive(Ctx& x);
 
@@ -770,6 +903,8 @@ void driveScreen(Ctx& x) {
     chronoDrive(x);
   } else if (mapReady) {
     mapScreen(x, x.mapX, x.mapY, num, numColor);
+  } else if (f.layout == Layout::Light && f.primary == Card::Light && f.alert <= 0 && !f.linkLost) {
+    lightFace(x);
   } else {
     // Camera close and too fast: a red pulse glows in from the rim, under the ring.
     if (f.alert > 0 && !f.linkLost) {

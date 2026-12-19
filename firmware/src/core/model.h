@@ -121,9 +121,10 @@ struct Style {
 /**
  * What a tap on the glass picked (reported as `layout` in welcome and status), or the phone set
  * (`cfg.layout`, 0.2.7). Clock: the chronograph stays on during the drive, speed and limit in its
- * small dials.
+ * small dials. Light (0.2.15): the HUD, but a light ahead takes over the whole glass. New layouts
+ * go at the end: the number is what the display keeps across restarts.
  */
-enum class Layout : uint8_t { Hud, Focus, Map, Clock };
+enum class Layout : uint8_t { Hud, Focus, Map, Clock, Light };
 
 /** `op` of the ota / map / route / img / icon messages. */
 enum class TransferOp : uint8_t { None, Begin, End, Abort, Clear, Missing };

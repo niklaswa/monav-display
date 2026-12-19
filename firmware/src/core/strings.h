@@ -34,6 +34,10 @@ enum class Str : uint8_t {
   Slower,
   Faster,
   Coast,
+  Wait,         // light layout, standing at red (0.2.15)
+  PullAway,     // ... standing at green
+  KmhForGreen,  // under the speed that catches green
+  NoForecast,   // a light without a forecast
   Section,
   CamFixed,
   CamMobile,

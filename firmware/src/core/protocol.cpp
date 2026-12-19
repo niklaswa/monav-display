@@ -222,6 +222,7 @@ Layout layoutFromName(const char* s) {
   if (eq(s, "map")) return Layout::Map;
   if (eq(s, "focus")) return Layout::Focus;
   if (eq(s, "clock")) return Layout::Clock;
+  if (eq(s, "light")) return Layout::Light;
   return Layout::Hud;
 }
 
@@ -426,6 +427,8 @@ const char* layoutName(Layout layout) {
       return "map";
     case Layout::Clock:
       return "clock";
+    case Layout::Light:
+      return "light";
     default:
       return "hud";
   }

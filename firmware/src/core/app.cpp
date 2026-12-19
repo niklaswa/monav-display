@@ -61,6 +61,7 @@ void App::begin(uint64_t now) {
   layout_ = layout == static_cast<int>(Layout::Focus)   ? Layout::Focus
             : layout == static_cast<int>(Layout::Map)   ? Layout::Map
             : layout == static_cast<int>(Layout::Clock) ? Layout::Clock
+            : layout == static_cast<int>(Layout::Light) ? Layout::Light
                                                          : Layout::Hud;
   NoticeMode mode;
   bool text = false, full = false;
@@ -362,8 +363,9 @@ void App::gesture(const Gesture& g, uint64_t now) {
       if (resetAsk_) {
         resetPairing(now);
       } else if (screen_ == Screen::Drive) {
-        // hud → focus → map → clock → hud
-        setLayout(layout_ == Layout::Hud     ? Layout::Focus
+        // hud → light → focus → map → clock → hud
+        setLayout(layout_ == Layout::Hud     ? Layout::Light
+                  : layout_ == Layout::Light ? Layout::Focus
                   : layout_ == Layout::Focus ? Layout::Map
                   : layout_ == Layout::Map   ? Layout::Clock
                                              : Layout::Hud);
@@ -830,6 +832,14 @@ void App::frame(Frame& f, uint64_t now) const {
     if (sc.sec.present) cards[n++] = Card::Section;
     if (sc.light.present && f.lightD <= kLightNearM) cards[n++] = Card::Light;
     if (sc.turn.present) cards[n++] = Card::Turn;
+    // The light layout puts the light first, and from farther away.
+    if (layout_ == Layout::Light && sc.light.present && f.lightD <= kLightFocusM) {
+      int k = 0;
+      while (k < n && cards[k] != Card::Light) k++;
+      if (k == n) n++;  // farther than kLightNearM: not in the list yet (at most three others)
+      for (; k > 0; k--) cards[k] = cards[k - 1];
+      cards[0] = Card::Light;
+    }
     f.primary = n > 0 ? cards[0] : Card::None;
     f.secondary = n > 1 ? cards[1] : Card::None;
 

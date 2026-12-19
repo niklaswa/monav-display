@@ -786,7 +786,8 @@ void mapGeometry() {
 
 void app02() {
   {
-    // welcome names the layout; taps cycle hud → focus → map → hud and each change is reported.
+    // welcome names the layout; taps cycle hud → light → focus → map → clock → hud and each
+    // change is reported.
     TestPlatform p;
     p.token = "T1";
     App a(p, "4F2A");
@@ -801,6 +802,22 @@ void app02() {
     a.message(parsed("{\"t\":\"v\",\"now\":5,\"kmh\":30,\"lim\":50,\"lat\":51.2,\"lon\":6.7,\"hdg\":10}"), now);
     a.tick(now);
     CHECK(a.screen() == Screen::Drive);
+    a.gesture(Gesture{GestureType::Tap}, now);
+    CHECK(a.layout() == Layout::Light && p.sent.back() == "{\"t\":\"status\",\"layout\":\"light\"}");
+    CHECK(p.layout == static_cast<int>(Layout::Light));
+    {
+      // The light layout: a light 500 m ahead (beyond the HUD's 400 m) comes first, before a
+      // camera that the HUD would show first; the camera becomes the second card.
+      a.message(parsed("{\"t\":\"s\",\"at\":5,\"cam\":{\"k\":\"fixed\",\"d\":800,\"vmax\":50},"
+                       "\"light\":{\"st\":\"red\",\"d\":500}}"), now);
+      Frame lf;
+      a.frame(lf, now);
+      CHECK(lf.primary == Card::Light && lf.secondary == Card::Camera);
+      a.message(parsed("{\"t\":\"s\",\"at\":5,\"light\":{\"st\":\"red\",\"d\":700}}"), now);
+      a.frame(lf, now);
+      CHECK(lf.primary == Card::None);
+      a.message(parsed("{\"t\":\"s\",\"at\":5}"), now);
+    }
     a.gesture(Gesture{GestureType::Tap}, now);
     CHECK(a.layout() == Layout::Focus && p.sent.back() == "{\"t\":\"status\",\"layout\":\"focus\"}");
     a.gesture(Gesture{GestureType::Tap}, now);
