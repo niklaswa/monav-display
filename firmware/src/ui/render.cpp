@@ -2118,6 +2118,68 @@ void toastOverlay(Ctx& x) {
        f.toast);
 }
 
+// --- The trip just ended (0.2.16) ---------------------------------------------------------------
+
+/** The summary of the trip: distance large, then time, average and top speed. */
+void tripOverlay(Ctx& x) {
+  const Frame& f = x.f;
+  const Frame::Trip& t = f.trip;
+  const float a = t.show;
+  gfx::fillRoundRect(x.s, 0, 0, kSize, kSize, 0, col::black, a);
+  // The time it stays, running out round the rim.
+  gfx::ringArc(x.s, kC, kC, 224, 4, -180, -180 + 360 * t.left, rgb(0x1E, 0x4D, 0x2B), col::green, a);
+
+  const float in = easeOut(t.age / 0.5f);
+  const float rise = (1 - in) * 12;
+  // The headline with a check.
+  const char* head = tr(f.lang, Str::TripDone);
+  const float hw = static_cast<float>(width(x, Font::Label, head));
+  const float hx = kC - (hw + 34) / 2;
+  gfx::fillCircle(x.s, hx + 12, 128 + rise - 9, 12, col::green, a);
+  icons::check(x.s, hx + 12, 128 + rise - 9, 8, 2.6f, col::black);
+  text(x, Font::Label, head, hx + 34, 128 + rise, col::white, textdatum_t::baseline_left, a);
+
+  // The distance: whole kilometres large, the tenth and the unit beside them.
+  char whole[12], rest[16];
+  if (t.km >= 100) {
+    snprintf(whole, sizeof(whole), "%d", static_cast<int>(std::lround(t.km)));
+    snprintf(rest, sizeof(rest), " km");
+  } else {
+    const int tenths = static_cast<int>(std::lround(t.km * 10));
+    snprintf(whole, sizeof(whole), "%d", tenths / 10);
+    snprintf(rest, sizeof(rest), "%s%d km", f.lang == Lang::De ? "," : ".", tenths % 10);
+  }
+  const float ww = static_cast<float>(width(x, Font::Clock, whole));
+  const float rw = static_cast<float>(width(x, Font::Title, rest));
+  const float left = kC - (ww + rw) / 2;
+  const float base = 248 + rise;
+  text(x, Font::Clock, whole, left, base, col::white, textdatum_t::baseline_left, a * in);
+  text(x, Font::Title, rest, left + ww, base, col::text2, textdatum_t::baseline_left, a * in);
+
+  // Three figures underneath.
+  gfx::line(x.s, kC - 130, 286, kC + 130, 286, 1.5f, rgb(0x33, 0x33, 0x37), a);
+  char dur[12], avg[8], top[8];
+  const bool hours = t.minutes >= 60;
+  if (hours) {
+    snprintf(dur, sizeof(dur), "%d:%02d", t.minutes / 60, t.minutes % 60);
+  } else {
+    snprintf(dur, sizeof(dur), "%d", t.minutes < 1 ? 1 : t.minutes);
+  }
+  snprintf(avg, sizeof(avg), "%d", static_cast<int>(std::lround(t.avgKmh)));
+  snprintf(top, sizeof(top), "%d", static_cast<int>(std::lround(t.maxKmh)));
+  struct Col {
+    const char* value;
+    Str label;
+  } cols[3] = {{dur, hours ? Str::TripHours : Str::TripMinutes}, {avg, Str::TripAvg}, {top, Str::TripMax}};
+  for (int i = 0; i < 3; i++) {
+    const float cx = kC + (i - 1) * 118.0f;
+    const float k = clamp01((t.age - 0.15f - i * 0.08f) / 0.4f);
+    const float yy = (1 - easeOut(k)) * 10;
+    text(x, Font::NumSm, cols[i].value, cx, 340 + yy, col::white, textdatum_t::baseline_center, a * k);
+    text(x, Font::Small, tr(f.lang, cols[i].label), cx, 368 + yy, col::text2, textdatum_t::baseline_center, a * k);
+  }
+}
+
 // --- The iPhone's notifications (0.2.11) -------------------------------------------------------
 
 /** Seconds the full notification shows the icon alone before the rest comes in. */
@@ -2444,6 +2506,7 @@ void renderBand(Ctx& x) {
   x.s.dim = 1.0f;
   if (x.f.egg != Egg::None) eggOverlay(x);
   if (f.screen == Screen::Drive && !f.linkLost && (f.launchMs > 0 || f.launchLive >= 0)) launchOverlay(x);
+  if (f.trip.show > 0) tripOverlay(x);
   if (f.notice.style == Frame::Notice::Style::Full) {
     noticeFull(x);
   } else if (f.notice.style == Frame::Notice::Style::Compact) {
@@ -2478,6 +2541,38 @@ struct LaneJob {
   std::atomic<int>* next;
 };
 
+/**
+ * Rows y0.. of the picture into the frame, `dx`/`dy` pixels off (burn-in protection). Unshifted it
+ * is one sequential copy; shifted, row by row, the uncovered columns black. Each frame row comes
+ * from exactly one picture row, so the two drawing tasks never write the same one.
+ */
+void placeRows(uint16_t* frame, const uint16_t* rowsIn, int w, int h, int y0, int rows, int dx, int dy) {
+  if (dx == 0 && dy == 0) {
+    memcpy(frame + static_cast<size_t>(y0) * w, rowsIn, static_cast<size_t>(rows) * w * 2);
+    return;
+  }
+  const int adx = dx < 0 ? -dx : dx;
+  for (int r = 0; r < rows; r++) {
+    const int fy = y0 + r + dy;
+    if (fy < 0 || fy >= h) continue;
+    uint16_t* out = frame + static_cast<size_t>(fy) * w;
+    const uint16_t* in = rowsIn + static_cast<size_t>(r) * w;
+    if (dx >= 0) {
+      memcpy(out + dx, in, static_cast<size_t>(w - dx) * 2);
+      memset(out, 0, static_cast<size_t>(adx) * 2);
+    } else {
+      memcpy(out, in + adx, static_cast<size_t>(w - adx) * 2);
+      memset(out + w - adx, 0, static_cast<size_t>(adx) * 2);
+    }
+  }
+}
+
+/** The rows no picture row lands on once shifted up or down: black. */
+void clearUncovered(uint16_t* frame, int w, int h, int dy) {
+  if (dy > 0) memset(frame, 0, static_cast<size_t>(dy) * w * 2);
+  if (dy < 0) memset(frame + static_cast<size_t>(h + dy) * w, 0, static_cast<size_t>(-dy) * w * 2);
+}
+
 void renderLane(const LaneJob& j) {
   uint16_t* band = g_bands[j.lane];
   for (;;) {
@@ -2494,7 +2589,7 @@ void renderLane(const LaneJob& j) {
     if (j.lane == 0) g_prof.clearUs += clockUs() - c0;
     renderBand(x);
     const uint32_t c1 = j.lane == 0 ? clockUs() : 0;
-    memcpy(j.frame + static_cast<size_t>(y0) * j.w, band, static_cast<size_t>(rows) * j.w * 2);
+    placeRows(j.frame, band, j.w, j.h, y0, rows, j.f->shiftX, j.f->shiftY);
     if (j.lane == 0) g_prof.copyUs += clockUs() - c1;
   }
 }
@@ -2553,6 +2648,22 @@ void render(lgfx::LGFX_Sprite& canvas, const Frame& f) {
     x.mapY = mapY;
     gfx::clear(x.s, 0);
     renderBand(x);
+    // Shifted in place: from the far side, so no row is overwritten before it was moved.
+    const int dx = f.shiftX, dy = f.shiftY;
+    if (dx != 0 || dy != 0) {
+      for (int i = 0; i < h; i++) {
+        const int r = dy > 0 ? h - 1 - i : i;
+        const int fy = r + dy;
+        uint16_t* row = frame + static_cast<size_t>(r) * w;
+        if (fy >= 0 && fy < h) {
+          uint16_t* out = frame + static_cast<size_t>(fy) * w;
+          memmove(out + (dx > 0 ? dx : 0), row + (dx < 0 ? -dx : 0), static_cast<size_t>(w - (dx < 0 ? -dx : dx)) * 2);
+          if (dx > 0) memset(out, 0, static_cast<size_t>(dx) * 2);
+          if (dx < 0) memset(out + w + dx, 0, static_cast<size_t>(-dx) * 2);
+        }
+      }
+      clearUncovered(frame, w, h, dy);
+    }
   } else if (g_bands[1] != nullptr && g_helperRun != nullptr) {
     // Two tasks (one per core) draw the bands through internal RAM, whichever is free next.
     std::atomic<int> next{0};
@@ -2561,12 +2672,14 @@ void render(lgfx::LGFX_Sprite& canvas, const Frame& f) {
     g_helperRun(renderLaneEntry, &helper);
     renderLane(mine);
     if (g_helperWait) g_helperWait();
+    clearUncovered(frame, w, h, f.shiftY);
   } else {
     // Band by band through internal RAM: every blend there is cheap, and each finished band goes
     // into the frame in one sequential copy.
     std::atomic<int> next{0};
     LaneJob mine{&f, frame, w, h, mapReady, mapX, mapY, 0, &next};
     renderLane(mine);
+    clearUncovered(frame, w, h, f.shiftY);
   }
   g_prof.totalUs += clockUs() - start;
   g_prof.frames++;

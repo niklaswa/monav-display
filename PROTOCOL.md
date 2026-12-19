@@ -94,6 +94,15 @@ matched (the route or the OpenStreetMap way), and its course:
 the display runs the car on along `hdg` with `kmh` between two of them and eases towards each new
 one, so the map glides instead of stepping.
 
+From 0.2.16 `v` carries `"p":true` while the car is in P (only when Monav has the car's own data;
+left out otherwise). The display counts each trip itself (distance from `kmh`, time, average over
+the time moving, top speed) and shows a summary for 12 s when the car goes into P or `bye` comes,
+if the trip was at least 500 m. A tap or driving off takes it away. A new trip starts with the
+first `v` over 3 km/h outside P.
+
+The display also shifts its whole picture by up to 2 px, a pixel every 90 s along a small loop
+(on the phone's clock once known), so nothing stays lit in the same place on the AMOLED.
+
 ### `s` — scene, whenever it changes and at least every 2 s while a drive runs
 
 ```json

@@ -38,6 +38,11 @@ enum class Str : uint8_t {
   PullAway,     // ... standing at green
   KmhForGreen,  // under the speed that catches green
   NoForecast,   // a light without a forecast
+  TripDone,     // the trip summary (0.2.16)
+  TripMinutes,
+  TripHours,
+  TripAvg,
+  TripMax,
   Section,
   CamFixed,
   CamMobile,

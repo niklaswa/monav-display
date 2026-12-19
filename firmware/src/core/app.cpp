@@ -1,5 +1,6 @@
 #include "core/app.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -233,6 +234,17 @@ void App::message(const Message& m, uint64_t now) {
       }
       driveActive_ = true;
       standby_ = false;
+      if (m.park && !parked_ && tripOn_) endTrip(now, "park");
+      parked_ = m.park;
+      if (!tripOn_ && !parked_ && m.kmh >= kTripMovingKmh) {
+        tripOn_ = true;
+        tripStartOdo_ = odo_;
+        tripStartAt_ = now;
+        tripMovingS_ = 0;
+        tripMaxKmh_ = 0;
+      }
+      // Off again: the summary goes.
+      if (tripShownAt_ != 0 && m.kmh >= 8) tripShownAt_ = 0;
       if (m.hasPos) nav_.fix(m.lat, m.lon, m.hasHdg, m.hdg, now);
       break;
     }
@@ -360,6 +372,8 @@ void App::message(const Message& m, uint64_t now) {
       break;
     case MsgType::Bye:
       rxstats::bye++;
+      if (tripOn_) endTrip(now, "bye");
+      parked_ = false;
       standby_ = true;
       standbyAt_ = now;
       welcomeUntil_ = introUntil_ = 0;
@@ -392,6 +406,10 @@ void App::gesture(const Gesture& g, uint64_t now) {
       }
     }
     hideNotice(now);
+    return;
+  }
+  if (g.type == GestureType::Tap && !resetAsk_ && tripShownAt_ != 0) {
+    tripShownAt_ = 0;
     return;
   }
   switch (g.type) {
@@ -785,6 +803,11 @@ void App::tick(uint64_t now) {
   scaleMax_ = approach(scaleMax_, scaleFor(lim_), dt, 0.35f);
   const bool fresh = haveV_ && now - lastV_ <= kVehicleStaleMs;
   if (fresh) odo_ += kmh_ / 3.6 * dt;
+  if (tripOn_ && fresh) {
+    if (kmh_ >= kTripMovingKmh) tripMovingS_ += dt;
+    if (kmh_ > tripMaxKmh_) tripMaxKmh_ = kmh_;
+  }
+  if (tripShownAt_ != 0 && now - tripShownAt_ >= kTripShowMs) tripShownAt_ = 0;
   nav_.tick(now, kmh_, fresh);
   tickEggs(now, fresh);
   if (charging_ && (now - chargeAt_ > kChargeStaleMs || (!connected_ && now - chargeAt_ > 3000))) charging_ = false;
@@ -814,6 +837,22 @@ void App::tick(uint64_t now) {
   }
 
   applyBrightness(now);
+}
+
+void App::endTrip(uint64_t now, const char* why) {
+  tripOn_ = false;
+  const double metres = odo_ - tripStartOdo_;
+  if (metres < kTripMinM) {
+    logf("app: trip ended (%s) after %.0f m: too short for a summary", why, metres);
+    return;
+  }
+  tripKm_ = static_cast<float>(metres / 1000.0);
+  tripMinutes_ = static_cast<int>((now - tripStartAt_ + 30000) / 60000);
+  tripAvg_ = tripMovingS_ > 1 ? static_cast<float>(metres / tripMovingS_ * 3.6) : 0;
+  tripMax_ = tripMaxKmh_;
+  tripShownAt_ = now;
+  logf("app: trip ended (%s): %.1f km, %d min, avg %.0f, max %.0f km/h", why, tripKm_, tripMinutes_, tripAvg_,
+       tripMax_);
 }
 
 float App::runDown(float d) const {
@@ -940,6 +979,32 @@ void App::frame(Frame& f, uint64_t now) const {
     const float since = static_cast<float>(now - brightnessShownAt_);
     f.brightnessShow = since < kBrightnessShowMs ? 1.0f : 1.0f - (since - kBrightnessShowMs) / 400.0f;
     if (f.brightnessShow < 0) f.brightnessShow = 0;
+  }
+  if (tripShownAt_ != 0) {
+    const float since = static_cast<float>(now - tripShownAt_);
+    Frame::Trip& t = f.trip;
+    t.age = since / 1000.0f;
+    t.left = 1.0f - since / static_cast<float>(kTripShowMs);
+    if (t.left < 0) t.left = 0;
+    const float in = since / 350.0f, out = (static_cast<float>(kTripShowMs) - since) / 500.0f;
+    t.show = std::min(1.0f, std::min(in, out));
+    if (t.show < 0) t.show = 0;
+    t.km = tripKm_;
+    t.minutes = tripMinutes_;
+    t.avgKmh = tripAvg_;
+    t.maxKmh = tripMax_;
+  }
+  // Burn-in protection: a pixel step every kShiftStepS along a small loop, never more than 2 px off.
+  // On the phone's clock once known, so it does not start from the same place at every power-up.
+  {
+    static constexpr int8_t kPath[][2] = {{0, 0},  {1, 0},  {1, 1},  {0, 1},  {-1, 1}, {-1, 0}, {-1, -1}, {0, -1},
+                                          {1, -1}, {2, -1}, {2, 0},  {2, 1},  {1, 2},  {0, 2},  {-1, 2},  {-2, 1},
+                                          {-2, 0}, {-2, -1}, {-1, -2}, {0, -2}, {1, -2}};
+    constexpr int kSteps = sizeof(kPath) / sizeof(kPath[0]);
+    const double secs = time_.valid() ? static_cast<double>(time_.phoneNow(now)) / 1000.0 : static_cast<double>(t_);
+    const int step = static_cast<int>(static_cast<int64_t>(secs / kShiftStepS) % kSteps);
+    f.shiftX = kPath[step][0];
+    f.shiftY = kPath[step][1];
   }
   if (toastActive_) {
     const float since = static_cast<float>(now - toastAt_);

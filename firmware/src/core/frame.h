@@ -140,6 +140,20 @@ struct Frame {
   /** The notification's app icon; filled in by the caller, nullptr when there is none (yet). */
   const AppIcon* noticeIcon = nullptr;
 
+  // --- The trip just ended (0.2.16): shown when the car goes into P or the phone ends the drive ---
+  struct Trip {
+    float show = 0;     // opacity; 0: not shown
+    float left = 0;     // share of its time still to go (1 → 0)
+    float age = 0;      // seconds since it appeared
+    float km = 0;
+    int minutes = 0;    // from the first metre to P
+    float avgKmh = 0;   // over the time moving
+    float maxKmh = 0;
+  } trip;
+
+  /** Burn-in protection (0.2.16): the whole picture sits this many pixels off, a step every while. */
+  int shiftX = 0, shiftY = 0;
+
   // --- Overlays ---
   float hold = 0;           // finger resting: 0..1 towards the 3 s reset question
   bool resetAsk = false;    // "Kopplung zurücksetzen? Tippen zum Bestätigen"

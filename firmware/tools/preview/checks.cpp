@@ -1113,6 +1113,89 @@ void noLimit() {
   CHECK(proto::parse(cam, strlen(cam), m) && m.scene.cam.present && m.scene.cam.vmax == 0);
 }
 
+void tripAndShift() {
+  // `p` (0.2.16): the car in P.
+  Message m;
+  const char* p = "{\"t\":\"v\",\"now\":1,\"kmh\":0,\"p\":true}";
+  CHECK(proto::parse(p, strlen(p), m) && m.park);
+  const char* np = "{\"t\":\"v\",\"now\":1,\"kmh\":0}";
+  CHECK(proto::parse(np, strlen(np), m) && !m.park);
+
+  TestPlatform pl;
+  pl.token = "T1";
+  App a(pl, "4F2A");
+  uint64_t now = 1000;
+  a.begin(now);
+  a.connected(now);
+  a.message(parsed("{\"t\":\"hello\",\"proto\":1,\"token\":\"T1\"}"), now);
+  auto drive = [&](float kmh, int ms, bool park = false) {
+    char buf[96];
+    for (int t = 0; t < ms; t += 100) {
+      snprintf(buf, sizeof(buf), "{\"t\":\"v\",\"kmh\":%.1f%s}", kmh, park ? ",\"p\":true" : "");
+      a.message(parsed(buf), now);
+      for (int k = 0; k < 3; k++) a.tick(now += 33);
+      now += 1;
+    }
+  };
+  Frame f;
+  // 72 km/h for 60 s = 1.2 km, 30 s standing, then P.
+  drive(72, 60000);
+  drive(0, 30000);
+  a.frame(f, now);
+  CHECK(f.trip.show == 0);
+  drive(0, 500, true);
+  a.frame(f, now);
+  CHECK(f.trip.show > 0);
+  CHECK(f.trip.km > 1.15f && f.trip.km < 1.25f);
+  CHECK(f.trip.minutes == 2);                          // 90 s, rounded
+  CHECK(f.trip.avgKmh > 70 && f.trip.avgKmh < 74);     // the standing does not count
+  CHECK(f.trip.maxKmh > 71 && f.trip.maxKmh < 73);
+  // A tap takes it away.
+  a.gesture(Gesture{GestureType::Tap}, now);
+  a.frame(f, now);
+  CHECK(f.trip.show == 0);
+  // Out of P again: a new trip; too short for a summary.
+  drive(30, 30000);  // 250 m
+  drive(0, 500, true);
+  a.frame(f, now);
+  CHECK(f.trip.show == 0);
+  // Long enough, ended by the phone (bye): shown, and gone after its time.
+  drive(50, 60000);
+  a.message(parsed("{\"t\":\"bye\"}"), now);
+  a.tick(now += 33);
+  a.frame(f, now);
+  CHECK(f.trip.show > 0 && f.trip.km > 0.8f);
+  for (int i = 0; i < 400; i++) a.tick(now += 33);
+  a.frame(f, now);
+  CHECK(f.trip.show == 0);
+  // Driving off hides it at once.
+  drive(50, 60000);
+  drive(0, 500, true);
+  a.frame(f, now);
+  CHECK(f.trip.show > 0);
+  drive(20, 300);
+  a.frame(f, now);
+  CHECK(f.trip.show == 0);
+
+  // The burn-in shift: never more than 2 px, moving over time, a pixel at a step.
+  int lastX = 99, lastY = 99, moves = 0;
+  bool small = true, smooth = true;
+  for (int i = 0; i < 40; i++) {
+    for (int k = 0; k < 30 * 30; k++) a.tick(now += 33);  // 30 s
+    a.frame(f, now);
+    small = small && std::abs(f.shiftX) <= 2 && std::abs(f.shiftY) <= 2;
+    if (lastX != 99 && (f.shiftX != lastX || f.shiftY != lastY)) {
+      moves++;
+      if (std::abs(f.shiftX - lastX) > 2 || std::abs(f.shiftY - lastY) > 2) smooth = false;
+    }
+    lastX = f.shiftX;
+    lastY = f.shiftY;
+  }
+  CHECK(small);
+  CHECK(smooth);
+  CHECK(moves >= 10);  // 20 minutes: a step every 90 s
+}
+
 int runChecks() {
   framing();
   parsing();
@@ -1127,6 +1210,7 @@ int runChecks() {
   notices();
   tolerance();
   noLimit();
+  tripAndShift();
   printf("Checks: %d passed, %d failed\n", g_passed, g_failed);
   return g_failed;
 }

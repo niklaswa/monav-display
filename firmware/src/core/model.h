@@ -155,6 +155,7 @@ struct Message {
   double lon = 0;
   bool hasHdg = false;
   float hdg = 0;  // degrees from north, clockwise
+  bool park = false;  // v (0.2.16): the car is in P (only with the car's own data)
 
   // s
   Scene scene;

@@ -98,6 +98,10 @@ class App {
   static constexpr uint32_t kVehicleStaleMs = 3000;   // no `v` this long: link lost
   static constexpr uint32_t kLinkLostMs = 20000;      // then back to waiting
   static constexpr uint32_t kStandbyDimMs = 60000;    // standby dims after this
+  static constexpr double kTripMinM = 500;            // shorter trips get no summary
+  static constexpr uint32_t kTripShowMs = 12000;      // how long the summary stays
+  static constexpr float kTripMovingKmh = 3;          // faster than this counts as moving (for the average)
+  static constexpr uint32_t kShiftStepS = 90;         // burn-in protection: one pixel step this often
   static constexpr uint32_t kResetAskMs = 5000;
   static constexpr uint32_t kBrightnessShowMs = 1400;
   static constexpr uint32_t kRotationSaveMs = 1500;   // the app's slider sends while it moves
@@ -219,6 +223,19 @@ class App {
   bool driveActive_ = false;
   bool standby_ = false;
   uint64_t standbyAt_ = 0;
+  // The trip (0.2.16): counted here, so it holds even when the phone's app was restarted on the way.
+  void endTrip(uint64_t now, const char* why);
+  bool tripOn_ = false;
+  bool parked_ = false;      // the car said P: no new trip until it leaves P
+  double tripStartOdo_ = 0;
+  uint64_t tripStartAt_ = 0;
+  float tripMovingS_ = 0;
+  float tripMaxKmh_ = 0;
+  uint64_t tripShownAt_ = 0;  // the summary on the glass since; 0: none
+  float tripKm_ = 0;
+  int tripMinutes_ = 0;
+  float tripAvg_ = 0;
+  float tripMax_ = 0;
   bool haveV_ = false;
   uint64_t lastV_ = 0;
   float kmh_ = 0;

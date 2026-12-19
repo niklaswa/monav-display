@@ -113,6 +113,8 @@ struct Sim {
   bool driving = false;
   float kmh = 0;
   int lim = 0;
+  bool park = false;          // v says the car is in P
+  int shiftX = 0, shiftY = 0;  // the burn-in shift the shot is drawn with
   uint64_t nextV = 0;
   // The phone's fix: advanced once a second along hdg, sent with every v (as Monav does).
   bool hasPos = false;
@@ -173,7 +175,8 @@ struct Sim {
     char lim_[24] = "", pos[96] = "";
     if (lim != 0) snprintf(lim_, sizeof(lim_), ",\"lim\":%d", lim);
     if (hasPos) snprintf(pos, sizeof(pos), ",\"lat\":%.6f,\"lon\":%.6f,\"hdg\":%.1f", lat, lon, hdg);
-    sendf("{\"t\":\"v\",\"now\":%lld,\"kmh\":%.1f%s%s}", static_cast<long long>(phone() - 30), kmh, lim_, pos);
+    sendf("{\"t\":\"v\",\"now\":%lld,\"kmh\":%.1f%s%s%s}", static_cast<long long>(phone() - 30), kmh, lim_, pos,
+          park ? ",\"p\":true" : "");
   }
 
   /** Puts the car at a pixel of a map image, heading hdg. */
@@ -252,6 +255,10 @@ void toRgb(lgfx::LGFX_Sprite& s, std::vector<uint8_t>& out) {
 void shoot(Sim& sim, const char* name, const char* title) {
   Frame f;
   sim.app.frame(f, sim.now);
+  // The burn-in shift moves the picture by a pixel or two with the clock: the shots stay put
+  // (one shot sets it on purpose, to check both drawing paths shift alike).
+  f.shiftX = sim.shiftX;
+  f.shiftY = sim.shiftY;
   f.map = sim.map;
   f.route = sim.route;
   f.wallpaper = sim.wallpaper;
@@ -745,6 +752,42 @@ void runAll() {
       s.step(300);
       shoot(s, sh.name, sh.title);
     }
+  }
+  {
+    // 0.2.16: the trip summary when the car goes into P, in German and English.
+    for (int en = 0; en < 2; en++) {
+      Sim s(true);
+      s.step(2600);
+      s.connect(kToken, en ? "en" : "de");
+      s.step(App::kWelcomeMs);
+      // 7.6 km: city, then a stretch at 98, then slow again; a stop at a light in between.
+      s.drive(38, 50);
+      s.step(240000);
+      s.drive(0, 50);
+      s.step(40000);
+      s.drive(98, 100);
+      s.step(150000);
+      s.drive(22, 30);
+      s.step(60000);
+      s.drive(0, 30);
+      s.step(3000);
+      s.park = true;
+      s.vehicle();
+      s.step(en ? 4000 : 250);
+      shoot(s, en ? "18b-trip-english" : "18a-trip-pop", en ? "Fahrtbilanz \xc2\xb7 English" : "Fahrtbilanz \xc2\xb7 erscheint");
+      if (!en) {
+        s.step(1500);
+        shoot(s, "18-trip", "Fahrtbilanz \xc2\xb7 auf P");
+      }
+    }
+    // The burn-in shift, as far off as it goes: banded and direct drawing must agree.
+    Sim s(true);
+    s.step(2600);
+    s.connect();
+    s.step(App::kWelcomeMs + 1000);
+    s.shiftX = -2;
+    s.shiftY = 2;
+    shoot(s, "18c-shifted", "Einbrennschutz \xc2\xb7 2 px versetzt");
   }
   {
     Sim s(true);
