@@ -674,7 +674,7 @@ void runAll() {
     s.drive(58, 50);
     s.step(500);
     scene(s, "\"cam\":{\"k\":\"fixed\",\"d\":180,\"vmax\":50,\"label\":\"Fester Blitzer\"}," +
-                 light(s, "red", -20000, 21000, 260, 0, nullptr));
+                 light(s, "red", -20000, 21000, 230, 0, nullptr));
     s.step(160);
     shoot(s, "07-camera-too-fast", "Blitzer \xc2\xb7 zu schnell");
   }
@@ -694,7 +694,7 @@ void runAll() {
     s.connect();
     s.drive(46, 50);
     s.step(500);
-    scene(s, light(s, "green", -6000, 22000, 320, -1, "straight"));
+    scene(s, light(s, "green", -6000, 22000, 180, -1, "straight"));
     s.step(300);
     shoot(s, "09-light-green", "Ampel gr\xc3\xbcn \xc2\xb7 Tempo halten");
   }
@@ -704,7 +704,7 @@ void runAll() {
     s.connect();
     s.drive(48, 50);
     s.step(500);
-    scene(s, light(s, "red", -9000, 21000, 260, 0, "left"));
+    scene(s, light(s, "red", -9000, 21000, 190, 0, "left"));
     s.step(300);
     shoot(s, "10-light-coast", "Ampel rot \xc2\xb7 ausrollen");
   }
@@ -737,7 +737,7 @@ void runAll() {
         {"11d-light-view-coast", "Ampel-Ansicht \xc2\xb7 ausrollen", 48, "red", -9000, 21000, 260, 0, "left", "de"},
         {"11e-light-view-standing", "Ampel-Ansicht \xc2\xb7 Halt an Rot", 0, "red", -26000, 12000, 8, -1, nullptr, "de"},
         {"11f-light-view-go", "Ampel-Ansicht \xc2\xb7 gr\xc3\xbcn im Stand", 0, "green", -2000, 24000, 6, -1, nullptr, "de"},
-        {"11g-light-view-far", "Ampel-Ansicht \xc2\xb7 550 m, ohne Prognose", 50, "unknown", 0, 0, 550, -1, nullptr, "de"},
+        {"11g-light-view-far", "Ampel-Ansicht \xc2\xb7 380 m, ohne Prognose", 50, "unknown", 0, 0, 380, -1, nullptr, "de"},
         {"11h-light-view-english", "Light view \xc2\xb7 English", 52, "uncertain", -20000, 9000, 230, 45, nullptr, "en"},
     };
     for (const Shot& sh : shots) {
@@ -932,7 +932,7 @@ void runAll() {
     s.connect(kToken, "en");
     s.drive(52, 50);
     s.step(500);
-    scene(s, light(s, "uncertain", -20000, 9000, 230, 45, nullptr));
+    scene(s, light(s, "uncertain", -20000, 9000, 200, 45, nullptr));
     s.step(300);
     shoot(s, "23-english-light", "English \xc2\xb7 light");
   }
@@ -1036,7 +1036,7 @@ void runAll() {
     const Sample& smp = sampleNamed("sample-berliner-allee");
     Sim s(true);
     sampleDrive(s, smp, 52, 50, "en");
-    scene(s, light(s, "green", -8000, 16000, 280, -1, "straight"));
+    scene(s, light(s, "green", -8000, 16000, 200, -1, "straight"));
     s.step(1500);
     shoot(s, "29-map-english", "English \xc2\xb7 map");
   }

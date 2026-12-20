@@ -306,6 +306,15 @@ void App::message(const Message& m, uint64_t now) {
                  strcmp(scene_.turn.road, old.turn.road) == 0,
              oldTurn, scene_.turn.d);
       }
+      // Another light (passed, or a jump the hold above left alone): its card waits for its reach.
+      const bool sameLight = scene_.light.present && oldLight >= 0 && runDown(scene_.light.d) <= oldLight + 1.0f;
+      if (!sameLight) lightShown_ = false;
+      // The same light in the same state is the same phase: it cannot have begun later. A phone
+      // that dates it from its latest forecast (Monav before build 35) restarted the ring with
+      // every refresh (0.2.18).
+      if (sameLight && scene_.light.st == old.light.st && old.light.from > 0 && scene_.light.from > old.light.from) {
+        scene_.light.from = old.light.from;
+      }
       break;
     }
     case MsgType::Config:
@@ -472,6 +481,7 @@ void App::resetPairing(uint64_t now) {
   standby_ = false;
   haveV_ = false;
   haveScene_ = false;
+  lightShown_ = false;
   authorized_ = false;
   denied_ = false;
   toast(Str::ResetDone, now);
@@ -842,6 +852,10 @@ void App::tick(uint64_t now) {
     screenSince_ = now;
   }
 
+  if (haveScene_ && scene_.light.present && !lightShown_ && runDown(scene_.light.d) <= lightReach()) {
+    lightShown_ = true;
+  }
+
   applyBrightness(now);
 }
 
@@ -865,6 +879,11 @@ float App::runDown(float d) const {
   const float driven = static_cast<float>(odo_ - sceneOdo_);
   const float left = d - (driven > 0 ? driven : 0);
   return left > 0 ? left : 0;
+}
+
+float App::lightReach() const {
+  const float reach = kmh_ / 3.6f * kLightLeadS;
+  return reach < kLightMinM ? kLightMinM : reach > kLightMaxM ? kLightMaxM : reach;
 }
 
 void App::frame(Frame& f, uint64_t now) const {
@@ -953,13 +972,13 @@ void App::frame(Frame& f, uint64_t now) const {
     int n = 0;
     if (sc.cam.present && f.camD <= kCameraNearM) cards[n++] = Card::Camera;
     if (sc.sec.present) cards[n++] = Card::Section;
-    if (sc.light.present && f.lightD <= kLightNearM) cards[n++] = Card::Light;
+    if (sc.light.present && (lightShown_ || f.lightD <= lightReach())) cards[n++] = Card::Light;
     if (sc.turn.present) cards[n++] = Card::Turn;
     // The light layout puts the light first, and from farther away.
     if (layout_ == Layout::Light && sc.light.present && f.lightD <= kLightFocusM) {
       int k = 0;
       while (k < n && cards[k] != Card::Light) k++;
-      if (k == n) n++;  // farther than kLightNearM: not in the list yet (at most three others)
+      if (k == n) n++;  // beyond lightReach(): not in the list yet (at most three others)
       for (; k > 0; k--) cards[k] = cards[k - 1];
       cards[0] = Card::Light;
     }

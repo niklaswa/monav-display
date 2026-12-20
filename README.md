@@ -26,8 +26,9 @@ map with the route and live charging stations, on a 1.75″ glass in your line o
 - **Speed limit sign** (German Zeichen 274) and big tabular digits that ease towards the latest speed.
 - **Speed cameras** with their kind, the distance counting down and their limit. If you're too
   fast within 400 m, the rim of the glass pulses red.
-- **Traffic-light forecast**: the phase as a ring emptying towards the change, the seconds left, and
-  what to do (*slower*, *faster*, *keep speed*, *coast*) with the green-wave speed.
+- **Traffic-light forecast**, about 15 s before the light (120–300 m): the phase as a ring emptying
+  towards the change, the seconds left, and what to do (*slower*, *faster*, *keep speed*, *coast*)
+  with the green-wave speed.
 - **Average speed checks**: your average so far against the section's limit.
 - **Turn-by-turn directions** with roundabout exits, street names and arrival time.
 - **Moving map**: the phone sends map images, the display turns them to the driving direction and lays

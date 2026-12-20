@@ -606,7 +606,39 @@ void app() {
     CHECK(f.lightD > 178 && f.lightD < 182);
     CHECK(f.lightLeft > 7.9f && f.lightLeft < 8.1f);
     CHECK(f.lightPhase > 0.39f && f.lightPhase < 0.41f);
-    CHECK(f.primary == Card::Light);
+    // 0.2.18: 180 m at 36 km/h is 18 s away, more than kLightLeadS: no card yet.
+    CHECK(f.primary == Card::None);
+
+    // 0.2.18: the light's card comes kLightLeadS ahead at the speed (120..300 m), and stays once
+    // shown, even when the car brakes for it; another light waits for its own reach.
+    {
+      auto at = [&](int kmh, int d, const char* st, long long from) {
+        snprintf(buf, sizeof(buf), "{\"t\":\"v\",\"now\":%lld,\"kmh\":%d,\"lim\":50}",
+                 static_cast<long long>(phone()), kmh);
+        a.message(parsed(buf), now);
+        snprintf(buf, sizeof(buf),
+                 "{\"t\":\"s\",\"at\":%lld,\"light\":{\"st\":\"%s\",\"from\":%lld,\"to\":%lld,\"d\":%d}}",
+                 static_cast<long long>(phone()), st, from, static_cast<long long>(phone() + 20000), d);
+        a.message(parsed(buf), now);
+        a.tick(now);
+        Frame lf;
+        a.frame(lf, now);
+        return lf;
+      };
+      const long long began = static_cast<long long>(phone() - 10000);
+      CHECK(at(50, 240, "red", began).primary == Card::None);   // 50 km/h: 208 m
+      CHECK(at(50, 200, "red", began).primary == Card::Light);
+      Frame braking = at(15, 150, "red", began);                // 15 km/h would be 120 m
+      CHECK(braking.primary == Card::Light);
+      // The phone dates the same red phase later (a new forecast): the ring keeps its begin.
+      Frame later = at(15, 140, "red", static_cast<long long>(phone() - 1000));
+      CHECK(later.primary == Card::Light && later.lightPhase < braking.lightPhase + 0.01f);
+      // Passed; the next light is 280 m on: at 15 km/h not yet, at 100 km/h (300 m) it is.
+      CHECK(at(15, 280, "green", began).primary == Card::None);
+      CHECK(at(100, 280, "green", began).primary == Card::Light);
+      CHECK(at(100, 400, "green", began).primary == Card::None);  // yet another one, farther
+      a.message(parsed("{\"t\":\"s\",\"at\":5}"), now);
+    }
 
     // 0.2.16: a camera counting down while the phone's figures wobble by GPS noise. Measured at
     // the fix a second before each scene, ±8 m: the glass only ever counts down.
@@ -865,14 +897,14 @@ void app02() {
     CHECK(a.layout() == Layout::Light && p.sent.back() == "{\"t\":\"status\",\"layout\":\"light\"}");
     CHECK(p.layout == static_cast<int>(Layout::Light));
     {
-      // The light layout: a light 500 m ahead (beyond the HUD's 400 m) comes first, before a
+      // The light layout: a light 350 m ahead (beyond the HUD's reach) comes first, before a
       // camera that the HUD would show first; the camera becomes the second card.
       a.message(parsed("{\"t\":\"s\",\"at\":5,\"cam\":{\"k\":\"fixed\",\"d\":800,\"vmax\":50},"
-                       "\"light\":{\"st\":\"red\",\"d\":500}}"), now);
+                       "\"light\":{\"st\":\"red\",\"d\":350}}"), now);
       Frame lf;
       a.frame(lf, now);
       CHECK(lf.primary == Card::Light && lf.secondary == Card::Camera);
-      a.message(parsed("{\"t\":\"s\",\"at\":5,\"light\":{\"st\":\"red\",\"d\":700}}"), now);
+      a.message(parsed("{\"t\":\"s\",\"at\":5,\"light\":{\"st\":\"red\",\"d\":450}}"), now);
       a.frame(lf, now);
       CHECK(lf.primary == Card::None);
       a.message(parsed("{\"t\":\"s\",\"at\":5}"), now);

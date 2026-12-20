@@ -91,7 +91,7 @@ class Platform {
 class App {
  public:
   /** The firmware version: the one place it is written (the app's bundling script reads it here). */
-  static constexpr const char* kFirmware = "0.2.17";
+  static constexpr const char* kFirmware = "0.2.18";
 
   static constexpr uint32_t kBootMs = 1800;
   static constexpr uint32_t kPairedMs = 2600;
@@ -124,13 +124,17 @@ class App {
   static constexpr uint32_t kIconWaitMs = 2500;      // a notification waits this long for its app's icon
   static constexpr float kCameraNearM = 1000;
   static constexpr float kCameraAlertM = 400;
-  static constexpr float kLightNearM = 400;
+  /** The light card comes this long before a light, at the latest speed (0.2.18; before: 400 m flat) ... */
+  static constexpr float kLightLeadS = 15;
+  /** ... but not before this far and not later than this close. */
+  static constexpr float kLightMaxM = 300;
+  static constexpr float kLightMinM = 120;
   /** A distance to the same target this much farther than shown is noise: it holds (0.2.16). */
   static constexpr float kDistanceJitterM = 40;
   /** How old a scene's distances may be (the phone's last fix; longer in a tunnel). */
   static constexpr double kSceneMaxAgeS = 30;
-  /** The light layout takes over from this far before a light (0.2.15). */
-  static constexpr float kLightFocusM = 600;
+  /** The light layout takes over from this far before a light (0.2.15; 600 m until 0.2.17). */
+  static constexpr float kLightFocusM = 400;
 
   App(Platform& platform, const char* id);
 
@@ -198,6 +202,8 @@ class App {
   bool noticeFull(uint64_t now) const;
   void toast(Str text, uint64_t now);
   float runDown(float d) const;
+  /** How far before a light its card comes at the latest speed (kLightLeadS within kLightMinM..kLightMaxM). */
+  float lightReach() const;
   void logf(const char* fmt, ...);
 
   Platform& p_;
@@ -256,6 +262,9 @@ class App {
   Chargers chargers_;
   double odo_ = 0;       // metres driven, by the latest speed
   double sceneOdo_ = 0;  // odometer reading at Scene::at
+  // The light's card once shown stays until the light is passed or another comes: braking for it
+  // would otherwise shrink lightReach() and take it away again (0.2.18).
+  bool lightShown_ = false;
 
   // Screen tracking
   Screen screen_ = Screen::Boot;

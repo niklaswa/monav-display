@@ -125,8 +125,12 @@ Every part is optional; a part left out means there is nothing of that kind to s
   jumping up; down it follows at once.
 - `light`: the next traffic light on the way. `st` is `red`, `green`, `uncertain` (the forecast
   is not sure) or `unknown`; `from` is when the current phase began, `to` when it ends (left out:
-  not within the forecast). `adv` is the speed that catches the green phase, `0` when green cannot
-  be reached (stop), left out when the current speed is right. `turn` (`left`, `right`,
+  not within the forecast). `from` stays put across forecast refreshes while the phase runs (Monav
+  from build 35; from 0.2.18 the display keeps the earlier `from` of the same light in the same
+  state). The HUD shows the light's card about 15 s before it at the current speed, 120–300 m
+  (0.2.18; 400 m before), and keeps it once shown until the light is passed. `adv` is the speed
+  that catches the green phase, `0` when green cannot be reached (stop), left out when the current
+  speed is right. `turn` (`left`, `right`,
   `straight`) is the lane the light is for, left out when it is for all.
 - `cam`: the speed camera ahead. `k` is `fixed`, `mobile`, `redlight`, `section`, `distance` or
   `other`; `vmax` is left out when unknown; `label` is a ready-made text in the phone's language.
@@ -259,7 +263,7 @@ display in Settings › Bluetooth), `off`. `icon?` (0.2.11) asks for an app's ic
 connection; see `icon` below.
 
 `layout` (0.2.0) is what a tap on the glass picked: `hud`, `focus`, `map`, (0.2.7) `clock` or
-(0.2.15) `light` — the HUD, but a light within 600 m takes over the whole glass (what to do as the
+(0.2.15) `light` — the HUD, but a light within 400 m (600 m until 0.2.17) takes over the whole glass (what to do as the
 headline, the speed that catches green or the seconds to the change big, the phase as the ring;
 the HUD comes back while a camera alert pulses). Taps cycle hud → light → focus → map → clock. In
 `welcome` and whenever it changes — the phone renders and sends map images only while it is `map`.
