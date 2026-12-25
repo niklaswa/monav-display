@@ -145,6 +145,15 @@ best, kept in NVS) and goes to the phone.
   4. **Next turn** while navigating: arrow by manoeuvre (roundabouts with the exit number), distance,
      road; the arrival time in the chip below when nothing else is there.
 - **Chip** — the second-priority item, small, below the card.
+- **Autopilot and FSD** (0.2.19, `v.ap`) — a light round the edge of the glass and a badge with a
+  steering wheel in the ring's gap. Autopilot is a calm blue that breathes; with FSD waves of blue,
+  cyan and violet pass down both sides, faster with the car. Engaging, the light runs up from the
+  bottom and flashes where both sides meet; when the driver takes over, it runs back down. A camera
+  warning owns the edge: the light steps back for it, the badge stays. In every drive layout;
+  in the traffic light view, whose edge shows the phase, only the badge.
+  Film: `tools/preview/reel.sh assist` ([assist.mp4](preview/assist.mp4)).
+
+![FSD](preview/82-fsd.png)
 
 Countdowns run on the phone's clock (offset filtered as [PROTOCOL.md](../PROTOCOL.md) describes); distances run down
 with the latest speed since the scene's `at`.

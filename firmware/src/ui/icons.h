@@ -32,6 +32,9 @@ void bolt(gfx::Surface& s, float cx, float cy, float size, uint32_t fg);
 /** Sun (brightness). */
 void sun(gfx::Surface& s, float cx, float cy, float size, uint32_t fg);
 
+/** Steering wheel (Autopilot, FSD). */
+void wheel(gfx::Surface& s, float cx, float cy, float size, uint32_t fg, float alpha = 1.0f);
+
 /** Phone outline (another iPhone). */
 void phone(gfx::Surface& s, float cx, float cy, float size, uint32_t fg);
 

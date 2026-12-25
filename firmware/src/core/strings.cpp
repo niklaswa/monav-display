@@ -87,6 +87,8 @@ constexpr Entry kStrings[] = {
     /* Notification     */ {"Mitteilung", "Notification"},
     /* NoticePair       */ {"Am iPhone „Koppeln“ tippen", "Tap “Pair” on the iPhone"},
     /* NoticesOn        */ {"iPhone-Mitteilungen an", "iPhone notifications on"},
+    /* Autopilot        */ {"Autopilot", "Driver assist"},
+    /* Fsd              */ {"FSD", "FSD"},
 };
 
 static_assert(sizeof(kStrings) / sizeof(kStrings[0]) == static_cast<size_t>(Str::Count),

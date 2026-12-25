@@ -585,6 +585,86 @@ void secondaryChip(Ctx& x, const Frame& f, Card which) {
   }
 }
 
+// --- Autopilot and FSD (0.2.19) ----------------------------------------------------------------
+
+namespace assist {
+constexpr uint32_t blue = rgb(0x1E, 0x7B, 0xFF);
+constexpr uint32_t cyan = rgb(0x3C, 0xE6, 0xFF);
+constexpr uint32_t violet = rgb(0x9A, 0x4D, 0xFF);
+constexpr float kRunUp = 0.9f;   // seconds the light takes up both sides
+constexpr float kFlash = 0.8f;   // ... and the flash where they meet takes to settle
+constexpr float kBadgeH = 26.0f;
+}  // namespace assist
+
+/** The light round the glass for this frame, 12 to 6 o'clock (gfx::rimLight); shared by both tasks. */
+uint32_t g_assistLight[256];
+
+/**
+ * Autopilot is a calm blue that breathes; FSD flows: waves of blue, cyan and violet pass from the
+ * top down both sides, as the road does, faster with the car. Engaging, the light runs up from the
+ * bottom with a bright head and flashes where both sides meet; taken over, it runs back down.
+ */
+void prepareAssist(const Frame& f) {
+  const Frame::AssistLight& a = f.assist;
+  if (a.mode == Assist::None) return;
+  const float front = 1.0f - easeOut(a.age / assist::kRunUp);  // lit below this (0 top … 1 bottom)
+  const float headOn = 1.0f - clamp01((a.age - assist::kRunUp) / 0.3f);
+  const float since = a.age - assist::kRunUp * 0.8f;
+  const float flash = since < 0 ? 0.0f : 1.0f - clamp01(since / assist::kFlash);
+  const float back = a.out * a.out;
+  const float breathe = 0.5f + 0.5f * std::sin(f.t * 2 * kPi * 0.22f);
+  for (int i = 0; i < 256; i++) {
+    const float u = i / 255.0f;
+    const float wave = 0.5f + 0.5f * std::sin(2 * kPi * (1.5f * u - a.flow));
+    const float tint = std::sin(2 * kPi * (0.8f * u - 0.37f * a.flow + 0.15f));
+    const uint32_t flowing = tint > 0 ? gfx::mix(assist::blue, assist::cyan, tint) : gfx::mix(assist::blue, assist::violet, -tint);
+    uint32_t c = gfx::mix(assist::blue, flowing, a.fsd);
+    float k = (0.42f + 0.16f * breathe) * (1 - a.fsd) + (0.34f + 0.66f * wave * wave) * a.fsd;
+    // Engaging: what the light has not reached yet is dark, its head is nearly white.
+    const float d = u - front;
+    k *= clamp01(d / 0.05f + (front <= 0.001f ? 1.0f : 0.0f));
+    const float head = headOn * clamp01(1 - std::fabs(d) / 0.07f);
+    const float white = std::max(head, flash * flash * (1 - 0.6f * u));
+    c = gfx::mix(c, col::white, 0.75f * white);
+    k = std::max(k, white);
+    k *= clamp01((u - back) / 0.08f + (a.out <= 0 ? 1.0f : 0.0f)) * (1 - a.out);
+    g_assistLight[i] = (static_cast<uint32_t>(clamp01(k) * 255.0f) << 24) | (c & 0xFFFFFF);
+  }
+}
+
+/** The light itself. A camera warning and a light's phase own the rim: it steps back for them. */
+void assistRim(Ctx& x) {
+  const Frame& f = x.f;
+  if (f.assist.mode == Assist::None || f.alert > 0) return;
+  gfx::rimLight(x.s, kC, kC, g_assistLight);
+}
+
+/** Which one steers, in words: a small pill in the ring's gap (at the top over the map). */
+void assistBadge(Ctx& x) {
+  const Frame& f = x.f;
+  const Frame::AssistLight& a = f.assist;
+  if (a.mode == Assist::None) return;
+  if (!x.mapReady && (f.launchMs > 0 || f.launchLive >= 0)) return;  // the 0–100 time needs that place
+  const float in = clamp01((a.age - 0.25f) / 0.4f);
+  const float alpha = clamp01(in * 2) * (1 - a.out);
+  if (alpha <= 0.003f) return;
+  const float away = (1 - easeOutBack(in)) * 16.0f;
+  const float cy = x.mapReady ? 34.0f - away : 440.0f + away;
+  if (!gfx::rowsIn(x.s, cy - assist::kBadgeH, cy + assist::kBadgeH)) return;
+  const char* label = tr(f.lang, a.mode == Assist::Fsd ? Str::Fsd : Str::Autopilot);
+  constexpr float iconR = 8.5f, pad = 10, gap = 7;
+  const float w = pad + 2 * iconR + gap + width(x, Font::Small, label) + pad + 2;
+  const float x0 = kC - w / 2;
+  const uint32_t accent = gfx::mix(assist::blue, assist::cyan, 0.35f + 0.65f * a.fsd);
+  gfx::fillRoundRect(x.s, x0 - 1.5f, cy - assist::kBadgeH / 2 - 1.5f, w + 3, assist::kBadgeH + 3,
+                     assist::kBadgeH / 2 + 1.5f, accent, alpha);
+  gfx::fillRoundRect(x.s, x0, cy - assist::kBadgeH / 2, w, assist::kBadgeH, assist::kBadgeH / 2,
+                     rgb(0x08, 0x14, 0x24), alpha);
+  icons::wheel(x.s, x0 + pad + iconR, cy, iconR, accent, alpha);
+  text(x, Font::Small, label, x0 + pad + 2 * iconR + gap, cy + capHeight(Font::Small) / 2, col::white,
+       textdatum_t::baseline_left, alpha);
+}
+
 // --- Screens ---------------------------------------------------------------------------------
 
 void primaryCardImpl(Ctx& x, const Frame& f);
@@ -737,6 +817,7 @@ void mapScreen(Ctx& x, float mx, float my, const char* num, uint32_t numColor) {
   g_prof.routeUs += clockUs() - t1;
   if (x.s.oy == 0) g_prof.mapFrames++;  // once per frame, not per band
   drawCar(x.s, cam.cx, cam.cy);
+  assistRim(x);
   edgeRing(x, f);
   mapSpeed(x, f, num, numColor);
   x.G = kMapCard;
@@ -899,8 +980,10 @@ void driveScreen(Ctx& x) {
 
   if (f.layout == Layout::Clock && f.hasClock && f.theme == Theme::Stopwatch) {
     stopwatchDrive(x);
+    assistRim(x);
   } else if (f.layout == Layout::Clock && f.hasClock) {
     chronoDrive(x);
+    assistRim(x);
   } else if (mapReady) {
     mapScreen(x, x.mapX, x.mapY, num, numColor);
   } else if (f.layout == Layout::Light && f.primary == Card::Light && f.alert <= 0 && !f.linkLost) {
@@ -911,6 +994,7 @@ void driveScreen(Ctx& x) {
       const float pulse = 0.5f + 0.5f * std::sin(f.t * 2 * kPi * 1.4f);
       gfx::rimGlow(x.s, kC, kC, 168, 226, 233, col::red, 0.18f + 0.42f * pulse);
     }
+    assistRim(x);
     speedRing(x, f);
 
     if (f.focus) {
@@ -944,6 +1028,8 @@ void driveScreen(Ctx& x) {
       }
     }
   }
+
+  assistBadge(x);
 
   if (f.linkLost) {
     x.s.dim = 1.0f;
@@ -2630,6 +2716,7 @@ void render(lgfx::LGFX_Sprite& canvas, const Frame& f) {
 
   // What both drawing tasks share is worked out before they start.
   gfx::prepareGlow(168, 226, 233);
+  prepareAssist(f);
   if (mapReady) prepareMap(*f.map);
   if (mapReady && f.route != nullptr) {
     MapCamera cam;

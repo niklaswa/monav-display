@@ -213,6 +213,7 @@ void App::message(const Message& m, uint64_t now) {
       }
       haveV_ = true;
       lastV_ = now;
+      assistNow_ = m.assist;
       if (launchOn_) {
         // On the phone's clock when it is sent: the speed's own timestamps, no radio jitter.
         const bool phoneTime = m.hasNow;
@@ -739,6 +740,36 @@ void App::tickEggs(uint64_t now, bool fresh) {
   }
 }
 
+void App::tickAssist(uint64_t now, float dt) {
+  // No word from the car, no claim that it steers: off at once, without the farewell.
+  if (!driveActive_ || linkLost(now)) {
+    assistNow_ = assistShown_ = Assist::None;
+    assistOutAt_ = 0;
+    return;
+  }
+  if (assistNow_ != Assist::None) {
+    if (assistShown_ == Assist::None || assistOutAt_ != 0) {
+      assistAt_ = now;
+      assistOutAt_ = 0;
+      assistFsd_ = assistNow_ == Assist::Fsd ? 1.0f : 0.0f;
+      assistFlow_ = 0;
+    }
+    if (assistNow_ != assistShown_) logf("app: %s on", assistNow_ == Assist::Fsd ? "FSD" : "Autopilot");
+    assistShown_ = assistNow_;
+  } else if (assistShown_ != Assist::None) {
+    if (assistOutAt_ == 0) {
+      assistOutAt_ = now;
+      logf("app: the driver steers");
+    } else if (now - assistOutAt_ >= kAssistOutMs) {
+      assistShown_ = Assist::None;
+      assistOutAt_ = 0;
+    }
+  }
+  assistFsd_ = approach(assistFsd_, assistShown_ == Assist::Fsd ? 1.0f : 0.0f, dt, 0.4f);
+  // The light flows with the car: slowly at a light, a wave every two seconds on the motorway.
+  assistFlow_ += dt * (0.10f + 0.40f * std::min(shownKmh_, 130.0f) / 130.0f);
+}
+
 void App::sendStatus() {
   if (!authorized_) return;
   char out[48];
@@ -826,6 +857,7 @@ void App::tick(uint64_t now) {
   if (tripShownAt_ != 0 && now - tripShownAt_ >= kTripShowMs) tripShownAt_ = 0;
   nav_.tick(now, kmh_, fresh);
   tickEggs(now, fresh);
+  tickAssist(now, dt);
   if (charging_ && (now - chargeAt_ > kChargeStaleMs || (!connected_ && now - chargeAt_ > 3000))) charging_ = false;
   // Driving off ends the greeting for good (it does not come back at the next stop).
   if (welcomeUntil_ != 0 && driveActive_ && kmh_ >= 10) welcomeUntil_ = introUntil_ = 0;
@@ -942,6 +974,15 @@ void App::frame(Frame& f, uint64_t now) const {
   f.tolerance = tolerance_;
   f.scaleMax = scaleMax_;
   f.linkLost = linkLost(now);
+  if (assistShown_ != Assist::None && !f.linkLost) {
+    f.assist.mode = assistShown_;
+    f.assist.age = static_cast<float>(now - assistAt_) / 1000.0f;
+    if (assistOutAt_ != 0) {
+      f.assist.out = std::min(1.0f, static_cast<float>(now - assistOutAt_) / static_cast<float>(kAssistOutMs));
+    }
+    f.assist.fsd = assistFsd_;
+    f.assist.flow = assistFlow_;
+  }
 
   if (haveScene_) {
     f.scene = scene_;

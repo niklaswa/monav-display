@@ -87,6 +87,9 @@ enum class Str : uint8_t {
   Notification,
   NoticePair,
   NoticesOn,
+  // Autopilot and FSD (0.2.19)
+  Autopilot,
+  Fsd,
   Count,
 };
 

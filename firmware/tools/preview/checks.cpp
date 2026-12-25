@@ -1263,6 +1263,61 @@ void autoBrightness() {
   CHECK(std::fabs(p.panelDim - 1.0f) < 0.01f);
 }
 
+void assist() {
+  // v.ap (0.2.19): Autopilot or FSD steers.
+  Message m;
+  const char* fsd = "{\"t\":\"v\",\"now\":1000,\"kmh\":80,\"ap\":\"fsd\"}";
+  const char* on = "{\"t\":\"v\",\"now\":1000,\"kmh\":80,\"ap\":\"on\"}";
+  const char* off = "{\"t\":\"v\",\"now\":1000,\"kmh\":80}";
+  const char* odd = "{\"t\":\"v\",\"now\":1000,\"kmh\":80,\"ap\":7}";
+  CHECK(proto::parse(fsd, strlen(fsd), m) && m.assist == Assist::Fsd);
+  CHECK(proto::parse(on, strlen(on), m) && m.assist == Assist::Autopilot);
+  CHECK(proto::parse(off, strlen(off), m) && m.assist == Assist::None);
+  CHECK(proto::parse(odd, strlen(odd), m) && m.assist == Assist::None);
+
+  TestPlatform p;
+  p.token = "T1";
+  App a(p, "4F2A");
+  uint64_t now = 1000;
+  a.begin(now);
+  a.connected(now);
+  a.message(parsed("{\"t\":\"hello\",\"proto\":1,\"token\":\"T1\",\"now\":5}"), now);
+  Frame f;
+  const auto run = [&](const char* v, int ms) {
+    for (const uint64_t end = now + ms; now < end;) {
+      now += 33;
+      if (v != nullptr) a.message(parsed(v), now);
+      a.tick(now);
+    }
+    a.frame(f, now);
+  };
+  run(off, 5000);
+  CHECK(f.screen == Screen::Drive && f.assist.mode == Assist::None);
+  run(on, 500);
+  CHECK(f.assist.mode == Assist::Autopilot && f.assist.age < 0.6f && f.assist.fsd < 0.01f && f.assist.out == 0);
+  // Autopilot hands over to FSD: the colours ease over, the light does not start anew.
+  run(fsd, 3000);
+  CHECK(f.assist.mode == Assist::Fsd && f.assist.age > 3.0f && f.assist.fsd > 0.98f && f.assist.flow > 0);
+  // The driver takes over: it goes out, then it is gone.
+  run(off, 400);
+  CHECK(f.assist.mode == Assist::Fsd && f.assist.out > 0.3f && f.assist.out < 1);
+  run(off, 600);
+  CHECK(f.assist.mode == Assist::None);
+  // Engaged again while it goes out: from the start.
+  run(fsd, 2000);
+  run(off, 200);
+  run(fsd, 200);
+  CHECK(f.assist.mode == Assist::Fsd && f.assist.age < 0.3f && f.assist.out == 0);
+  // No word from the phone: the display stops saying so with the link, and only a new `v` brings it back.
+  run(nullptr, 3300);
+  CHECK(f.linkLost && f.assist.mode == Assist::None);
+  run(fsd, 100);
+  CHECK(!f.linkLost && f.assist.mode == Assist::Fsd);
+  a.message(parsed("{\"t\":\"bye\"}"), now);
+  run(nullptr, 100);
+  CHECK(f.assist.mode == Assist::None);
+}
+
 int runChecks() {
   framing();
   parsing();
@@ -1279,6 +1334,7 @@ int runChecks() {
   noLimit();
   tripAndShift();
   autoBrightness();
+  assist();
   printf("Checks: %d passed, %d failed\n", g_passed, g_failed);
   return g_failed;
 }

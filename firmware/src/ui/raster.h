@@ -111,6 +111,12 @@ void strokeRoundRect(Surface& s, float x, float y, float w, float h, float r, fl
  * instead of blending them: draw it first, onto the cleared (black) frame.
  */
 void rimGlow(Surface& s, float cx, float cy, float r0, float r1, float rEdge, uint32_t c, float alpha);
+/**
+ * A coloured light along the glass edge, blended over what is there, the same on the left and the
+ * right: `light` holds 256 colours from 12 o'clock (0) down to 6 o'clock (255), the opacity in the
+ * top byte. Narrower than rimGlow but from the same table: prepareGlow() first.
+ */
+void rimLight(Surface& s, float cx, float cy, const uint32_t* light);
 /** Builds rimGlow's table up front (before two tasks draw bands at once). */
 void prepareGlow(float r0, float r1, float rEdge);
 

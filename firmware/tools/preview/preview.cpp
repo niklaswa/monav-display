@@ -114,6 +114,7 @@ struct Sim {
   float kmh = 0;
   int lim = 0;
   bool park = false;          // v says the car is in P
+  const char* ap = nullptr;   // v says what steers: "on", "fsd"
   int shiftX = 0, shiftY = 0;  // the burn-in shift the shot is drawn with
   uint64_t nextV = 0;
   // The phone's fix: advanced once a second along hdg, sent with every v (as Monav does).
@@ -175,8 +176,10 @@ struct Sim {
     char lim_[24] = "", pos[96] = "";
     if (lim != 0) snprintf(lim_, sizeof(lim_), ",\"lim\":%d", lim);
     if (hasPos) snprintf(pos, sizeof(pos), ",\"lat\":%.6f,\"lon\":%.6f,\"hdg\":%.1f", lat, lon, hdg);
-    sendf("{\"t\":\"v\",\"now\":%lld,\"kmh\":%.1f%s%s%s}", static_cast<long long>(phone() - 30), kmh, lim_, pos,
-          park ? ",\"p\":true" : "");
+    char ap_[16] = "";
+    if (ap != nullptr) snprintf(ap_, sizeof(ap_), ",\"ap\":\"%s\"", ap);
+    sendf("{\"t\":\"v\",\"now\":%lld,\"kmh\":%.1f%s%s%s%s}", static_cast<long long>(phone() - 30), kmh, lim_, pos,
+          park ? ",\"p\":true" : "", ap_);
   }
 
   /** Puts the car at a pixel of a map image, heading hdg. */
@@ -1295,6 +1298,87 @@ void runAll() {
     s.step(1500);
     shoot(s, "73-boot-intro-waiting", "Nach dem Intro \xc2\xb7 warten");
   }
+  // Autopilot and FSD (0.2.19): the light round the glass, from engaging to the driver taking over.
+  for (auto [name, title, ap, ms] : {std::make_tuple("80-fsd-engaging", "FSD \xc2\xb7 geht an", "fsd", 330),
+                                     std::make_tuple("81-fsd-meets", "FSD \xc2\xb7 die Seiten treffen sich", "fsd", 900),
+                                     std::make_tuple("82-fsd", "FSD \xc2\xb7 f\xc3\xa4hrt", "fsd", 4000),
+                                     std::make_tuple("83-autopilot", "Autopilot", "on", 4000)}) {
+    Sim s(true);
+    s.step(2600);
+    s.connect();
+    s.drive(87, 100);
+    s.step(5000);
+    s.ap = ap;
+    s.step(ms);
+    shoot(s, name, title);
+  }
+  {
+    Sim s(true);
+    s.step(2600);
+    s.connect();
+    s.drive(87, 100);
+    s.ap = "fsd";
+    s.step(6000);
+    s.ap = nullptr;
+    s.step(400);
+    shoot(s, "84-fsd-off", "FSD \xc2\xb7 du \xc3\xbc" "bernimmst");
+  }
+  {
+    // A camera warning owns the rim: the light steps back, the badge stays.
+    Sim s(true);
+    s.step(2600);
+    s.connect();
+    s.drive(58, 50);
+    s.ap = "fsd";
+    s.step(6000);
+    scene(s, "\"cam\":{\"k\":\"fixed\",\"d\":180,\"vmax\":50,\"label\":\"Fester Blitzer\"}," +
+                 light(s, "red", -20000, 21000, 230, 0, nullptr));
+    s.step(700);
+    shoot(s, "85-fsd-camera", "FSD \xc2\xb7 Blitzer geht vor");
+  }
+  {
+    const Sample& smp = sampleNamed("sample-a46");
+    Route route = makeRoute(smp.img, smp.route);
+    Sim s(true);
+    sampleDrive(s, smp, 118, 120);
+    s.route = &route.line;
+    s.ap = "fsd";
+    scene(s, "\"turn\":{\"k\":\"keepRight\",\"d\":1800,\"road\":\"Richtung K\xc3\xb6ln\"}");
+    s.step(4000);
+    shoot(s, "86-fsd-map", "FSD \xc2\xb7 Karte");
+  }
+  {
+    Sim s(true);
+    s.at(2026, 11, 14, 16, 4, 5);
+    themed("classic", "", false, s);
+    s.send("{\"t\":\"cfg\",\"layout\":\"clock\"}");
+    s.drive(118, 120);
+    s.ap = "fsd";
+    s.step(4000);
+    shoot(s, "87-fsd-clock", "FSD \xc2\xb7 Uhr");
+  }
+  {
+    Sim s(true);
+    s.at(2026, 11, 14, 16, 4, 5);
+    themed("stopwatch", "", false, s);
+    s.send("{\"t\":\"cfg\",\"layout\":\"clock\"}");
+    s.drive(62, 70);
+    s.ap = "fsd";
+    s.step(4000);
+    shoot(s, "87b-fsd-stopwatch", "FSD \xc2\xb7 Stoppuhr");
+  }
+  {
+    Sim s(true);
+    s.step(2600);
+    s.connect();
+    s.drive(38, 50);
+    s.ap = "fsd";
+    s.step(5000);
+    scene(s, "\"turn\":{\"k\":\"right\",\"d\":300,\"road\":\"Herzogstra\xc3\x9f" "e\"}," +
+                 light(s, "red", -20000, 14000, 210, 40, nullptr));
+    s.step(1500);
+    shoot(s, "88-fsd-light", "FSD \xc2\xb7 Ampel");
+  }
   // At the charger: the ring fills in, then the energy runs.
   for (auto [name, title, soc, kw, ms] : {std::make_tuple("64-charging-in", "Laden \xc2\xb7 f\xc3\xbcllt sich", 64.0, 142.0, 900),
                                           std::make_tuple("65-charging", "Laden \xc2\xb7 Supercharger", 64.0, 142.0, 3200),
@@ -1652,6 +1736,45 @@ void noticeReel() {
   printf("  %d frames\n", g_reelFrame);
 }
 
+/** Autopilot and FSD in one drive (-assist): engaging, flowing, a camera, taking over, on the map. */
+void assistReel() {
+  const std::string captions = g_outDir + "/captions.tsv";
+  g_reelCaptions = fopen(captions.c_str(), "w");
+  if (g_reelCaptions == nullptr) return;
+  {
+    Sim s(true);
+    s.step(2600);
+    s.connect();
+    s.drive(48, 50);
+    s.step(6000);
+    film(s, 1200, "Du f\xc3\xa4hrst");
+    s.ap = "on";
+    film(s, 4500, "Autopilot \xc2\xb7 ruhiges Blau");
+    s.ap = "fsd";
+    film(s, 6500, "FSD \xc2\xb7 das Licht flie\xc3\x9ft mit");
+    s.ap = nullptr;
+    film(s, 1800, "Du \xc3\xbc" "bernimmst");
+    s.ap = "fsd";
+    film(s, 3000, "FSD geht an");
+    s.kmh = 57;
+    scene(s, "\"cam\":{\"k\":\"fixed\",\"d\":180,\"vmax\":50,\"label\":\"Fester Blitzer\"}");
+    film(s, 3000, "Blitzer \xc2\xb7 die Warnung geht vor");
+  }
+  {
+    const Sample& smp = sampleNamed("sample-a46");
+    Route route = makeRoute(smp.img, smp.route);
+    Sim s(true);
+    sampleDrive(s, smp, 118, 120);
+    s.route = &route.line;
+    scene(s, "\"turn\":{\"k\":\"keepRight\",\"d\":1800,\"road\":\"Richtung K\xc3\xb6ln\"}");
+    s.step(3000);
+    s.ap = "fsd";
+    film(s, 5500, "FSD \xc2\xb7 auf der Karte");
+  }
+  fclose(g_reelCaptions);
+  printf("  %d frames\n", g_reelFrame);
+}
+
 /**
  * The store promo (-promo [de|en]): 15 s for the App Store videos, one continuous drive. The chronograph
  * greets on getting in, stays on during the first metres with the speed in its dials, then the HUD with
@@ -1811,6 +1934,11 @@ int main(int argc, char** argv) {
     makeIcon();
     printf("Filming the notifications to %s\n", g_outDir.c_str());
     noticeReel();
+    return 0;
+  }
+  if (argc > 5 && strcmp(argv[5], "-assist") == 0) {
+    printf("Filming Autopilot and FSD to %s\n", g_outDir.c_str());
+    assistReel();
     return 0;
   }
   if (argc > 5 && strcmp(argv[5], "-stills") == 0) {

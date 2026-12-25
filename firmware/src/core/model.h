@@ -39,6 +39,9 @@ constexpr int kNoLimit = -1;
 /** The highest real limit in km/h; above it a value is no limit (see kNoLimit). */
 constexpr int kMaxLimit = 300;
 
+/** What steers the car (`v.ap`, 0.2.19): the driver, Autopilot, or the car itself (FSD). */
+enum class Assist : uint8_t { None, Autopilot, Fsd };
+
 struct Light {
   bool present = false;
   LightState st = LightState::Unknown;
@@ -156,6 +159,7 @@ struct Message {
   bool hasHdg = false;
   float hdg = 0;  // degrees from north, clockwise
   bool park = false;  // v (0.2.16): the car is in P (only with the car's own data)
+  Assist assist = Assist::None;  // v (0.2.19): `ap`, left out while the driver steers
 
   // s
   Scene scene;

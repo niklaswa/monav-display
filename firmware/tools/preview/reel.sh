@@ -3,6 +3,7 @@
 #
 #   tools/preview/reel.sh            # -> preview/showreel.mp4
 #   tools/preview/reel.sh notices    # -> preview/notices.mp4 (the iPhone's notifications in a drive)
+#   tools/preview/reel.sh assist     # -> preview/assist.mp4 (Autopilot and FSD: the light round the glass)
 #
 # Builds the preview (render.sh), films the scenes frame by frame (preview -reel), lays the glass
 # and the captions out with Pillow (Inter from ~/Library/Fonts) and encodes with ffmpeg.
@@ -12,7 +13,10 @@ cd "$(dirname "$0")/../.."
 ROOT=$(pwd)
 FRAMES="$ROOT/.pio/reel"
 MODE=${1:-reel}
-if [ "$MODE" = notices ]; then OUT="$ROOT/preview/notices.mp4"; else OUT="$ROOT/preview/showreel.mp4"; fi
+case "$MODE" in
+  reel) OUT="$ROOT/preview/showreel.mp4" ;;
+  *) OUT="$ROOT/preview/$MODE.mp4" ;;
+esac
 
 "$ROOT/tools/preview/render.sh" >/dev/null
 rm -rf "$FRAMES" && mkdir -p "$FRAMES/raw" "$FRAMES/out"

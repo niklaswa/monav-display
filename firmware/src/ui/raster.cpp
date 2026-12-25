@@ -680,6 +680,57 @@ void rimGlow(Surface& s, float cx, float cy, float r0, float r1, float rEdge, ui
   }
 }
 
+void rimLight(Surface& s, float cx, float cy, const uint32_t* light) {
+  if (s_glow.empty()) return;
+  // The glow's table cubed: the light hugs the edge instead of reaching towards the middle.
+  uint8_t cube[256];
+  int first = 255;
+  for (int i = 0; i < 256; i++) {
+    cube[i] = static_cast<uint8_t>(i * i * i / 65025);
+    if (cube[i] >= 2 && i < first) first = i;
+  }
+  uint32_t col[256];
+  for (int i = 0; i < 256; i++) col[i] = (light[i] & 0xFF000000u) | shade(s, light[i] & 0xFFFFFF);
+  // Where it begins to show: rows skip everything inside that radius.
+  const float re = s_glowRe;
+  float r0 = s_glowR0;
+  while (r0 < re && s_glow[static_cast<size_t>(r0 * r0)] < first) r0 += 1.0f;
+  const int maxD2 = static_cast<int>(re * re);
+  const int y0 = std::max(s.oy, ifloor(cy - re)), y1 = std::min(s.oy + s.h, iceil(cy + re));
+  constexpr int kStep = 8;  // the angle is worked out every few pixels and runs evenly in between
+  for (int y = y0; y < y1; y++) {
+    const float dy = y + 0.5f - cy, dy2 = dy * dy;
+    if (dy2 >= re * re) continue;
+    const float outer = std::sqrt(re * re - dy2);
+    const float inner = dy2 < r0 * r0 ? std::sqrt(r0 * r0 - dy2) : 0;
+    uint16_t* row = rowAt(s, y);
+    const auto run = [&](int xa, int xb) {
+      for (int x = xa; x < xb; x += kStep) {
+        const int n = std::min(kStep, xb - x);
+        const float fx0 = x + 0.5f - cx, fx1 = fx0 + n;
+        constexpr float k = 255.0f / 180.0f;
+        const float i0 = fastAtan2Deg(fabsf_(fx0), -dy) * k, i1 = fastAtan2Deg(fabsf_(fx1), -dy) * k;
+        const float di = (i1 - i0) / n;
+        for (int j = 0; j < n; j++) {
+          const float fx = fx0 + j;
+          const int d2 = static_cast<int>(fx * fx + dy2);
+          if (d2 > maxD2) continue;
+          int i = static_cast<int>(i0 + di * j + 0.5f);
+          i = i < 0 ? 0 : i > 255 ? 255 : i;
+          blendRaw(&row[x + j], col[i] & 0xFFFFFF, static_cast<int>((col[i] >> 24) * cube[s_glow[d2]] / 255));
+        }
+      }
+    };
+    const int left = std::max(0, ifloor(cx - outer)), right = std::min(s.w, iceil(cx + outer));
+    if (inner < 1) {
+      run(left, right);
+    } else {
+      run(left, std::min(s.w, iceil(cx - inner)));
+      run(std::max(0, ifloor(cx + inner)), right);
+    }
+  }
+}
+
 void maskCircle(Surface& s, float cx, float cy, float r) {
   for (int y = s.oy; y < s.oy + s.h; y++) {
     uint16_t* row = rowAt(s, y);

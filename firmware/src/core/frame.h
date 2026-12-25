@@ -89,6 +89,18 @@ struct Frame {
   float alert = 0;        // 0..1: camera close and too fast — the ring pulses red
   int tolerance = 0;      // percent over a limit that still counts as fine (`cfg.tol`, 0.2.13)
 
+  /**
+   * Autopilot or FSD steers (0.2.19): the light round the glass and the badge. Never set while the
+   * link is lost: the display must not claim an assistance it does not know about.
+   */
+  struct AssistLight {
+    Assist mode = Assist::None;  // what is shown, also while it goes out
+    float age = 0;   // seconds since it engaged: the light runs up both sides
+    float out = 0;   // 0 → 1 while it runs back down after the driver took over
+    float fsd = 0;   // 0 Autopilot's calm blue … 1 FSD's flowing colours (eased between them)
+    float flow = 0;  // how far the light has flowed; faster with the car
+  } assist;
+
   Card primary = Card::None;
   Card secondary = Card::None;
   Scene scene;            // the parts as last received

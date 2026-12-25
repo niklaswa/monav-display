@@ -91,7 +91,7 @@ class Platform {
 class App {
  public:
   /** The firmware version: the one place it is written (the app's bundling script reads it here). */
-  static constexpr const char* kFirmware = "0.2.18";
+  static constexpr const char* kFirmware = "0.2.19";
 
   static constexpr uint32_t kBootMs = 1800;
   static constexpr uint32_t kPairedMs = 2600;
@@ -103,6 +103,7 @@ class App {
   static constexpr float kTripMovingKmh = 3;          // faster than this counts as moving (for the average)
   static constexpr uint32_t kShiftStepS = 90;         // burn-in protection: one pixel step this often
   static constexpr uint32_t kResetAskMs = 5000;
+  static constexpr uint32_t kAssistOutMs = 700;       // the light runs back down when the driver takes over
   static constexpr uint32_t kBrightnessShowMs = 1400;
   static constexpr uint32_t kRotationSaveMs = 1500;   // the app's slider sends while it moves
   static constexpr uint32_t kWelcomeMs = 3800;     // the greeting when the phone connects
@@ -190,6 +191,7 @@ class App {
   void startEgg(Egg egg, uint64_t now);
   void startWelcome(uint64_t now);
   void tickEggs(uint64_t now, bool fresh);
+  void tickAssist(uint64_t now, float dt);
   bool noticeWanted(const ancs::Notice& n) const;
   void showNotice(const ancs::Notice& n, uint64_t now);
   void hideNotice(uint64_t now);
@@ -255,6 +257,14 @@ class App {
   bool rotUnsaved_ = false;
   bool devSession_ = false;
   Nav nav_;
+
+  // Autopilot / FSD (0.2.19)
+  Assist assistNow_ = Assist::None;    // as the latest `v` says
+  Assist assistShown_ = Assist::None;  // on the glass, also while it goes out
+  uint64_t assistAt_ = 0;              // engaged since
+  uint64_t assistOutAt_ = 0;           // going out since; 0: on
+  float assistFsd_ = 0;
+  float assistFlow_ = 0;
 
   // Scene and the distance run down since it arrived
   bool haveScene_ = false;

@@ -307,6 +307,14 @@ void sun(Surface& s, float cx, float cy, float size, uint32_t fg) {
   }
 }
 
+void wheel(gfx::Surface& s, float cx, float cy, float size, uint32_t fg, float alpha) {
+  const float w = size * 0.24f, r = size - w / 2;
+  gfx::strokeCircle(s, cx, cy, r, w, fg, alpha);
+  gfx::line(s, cx - r, cy - size * 0.04f, cx + r, cy - size * 0.04f, w, fg, alpha);
+  gfx::line(s, cx, cy, cx, cy + r, w, fg, alpha);
+  gfx::fillCircle(s, cx, cy, size * 0.30f, fg, alpha);
+}
+
 void phone(Surface& s, float cx, float cy, float size, uint32_t fg) {
   const float w = size * 1.0f, h = size * 1.75f;
   gfx::strokeRoundRect(s, cx - w / 2, cy - h / 2, w, h, size * 0.22f, size * 0.13f, fg);

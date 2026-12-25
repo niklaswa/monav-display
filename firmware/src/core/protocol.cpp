@@ -293,6 +293,8 @@ bool parse(const char* json, size_t len, Message& out) {
       out.hasHdg = std::isfinite(out.hdg);
     }
     out.park = obj["p"].is<bool>() && obj["p"].as<bool>();
+    const char* ap = obj["ap"];
+    out.assist = eq(ap, "fsd") ? Assist::Fsd : eq(ap, "on") ? Assist::Autopilot : Assist::None;
   } else if (eq(t, "s")) {
     out.type = MsgType::Scene;
     parseScene(obj, out.scene);

@@ -100,6 +100,11 @@ the time moving, top speed) and shows a summary for 12 s when the car goes into 
 if the trip was at least 500 m. A tap or driving off takes it away. A new trip starts with the
 first `v` over 3 km/h outside P.
 
+From 0.2.19 `v` carries `ap` while the car steers itself: `"ap":"on"` for Autopilot, `"ap":"fsd"`
+for FSD (only when Monav has the car's own data; left out while the driver steers). The rim of the
+glass lights up with it, and a badge names it. When `ap` is gone from a `v`, the light runs back
+down; when the link is lost, it goes out at once, because the display then no longer knows.
+
 The display also shifts its whole picture by up to 2 px, a pixel every 90 s along a small loop
 (on the phone's clock once known), so nothing stays lit in the same place on the AMOLED.
 
